@@ -82,6 +82,7 @@ let mockAutomaticRunValues: AutomaticRunValues = {
   workplaceTypes: ["remote", "hybrid", "onsite"],
   searchScope: "selected_only",
   matchStrictness: "exact_only",
+  postedWithinDays: null,
 };
 const mockJobListScrollToIndex = vi.fn();
 let mockIsLoading = false;
@@ -558,6 +559,7 @@ describe("OrchestratorPage", () => {
       workplaceTypes: ["remote", "hybrid", "onsite"],
       searchScope: "selected_only",
       matchStrictness: "exact_only",
+      postedWithinDays: null,
     };
   });
 
@@ -1069,6 +1071,7 @@ describe("OrchestratorPage", () => {
       runBudget: 300,
       searchTerms: ["backend"],
       scoringInstructions: "",
+      postedWithinDays: null,
       country: "united kingdom",
       cityLocations: [],
       proximity: null,
@@ -1294,6 +1297,7 @@ describe("OrchestratorPage", () => {
       workplaceTypes: ["remote", "hybrid", "onsite"],
       searchScope: "selected_only",
       matchStrictness: "exact_only",
+      postedWithinDays: null,
     };
 
     render(
@@ -1335,6 +1339,7 @@ describe("OrchestratorPage", () => {
       workplaceTypes: ["remote", "hybrid", "onsite"],
       searchScope: "selected_only",
       matchStrictness: "exact_only",
+      postedWithinDays: null,
     };
 
     render(
@@ -1376,6 +1381,7 @@ describe("OrchestratorPage", () => {
       workplaceTypes: ["remote", "hybrid", "onsite"],
       searchScope: "selected_only",
       matchStrictness: "exact_only",
+      postedWithinDays: null,
     };
 
     render(
@@ -1489,6 +1495,7 @@ describe("OrchestratorPage", () => {
       workplaceTypes: ["remote", "hybrid", "onsite"],
       searchScope: "selected_only",
       matchStrictness: "exact_only",
+      postedWithinDays: null,
     };
 
     render(

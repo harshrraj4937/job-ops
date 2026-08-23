@@ -93,6 +93,7 @@ const DEFAULT_VALUES: AutomaticRunValues = {
   minSuitabilityScore: 50,
   searchTerms: ["web developer"],
   scoringInstructions: "",
+  postedWithinDays: null,
   runBudget: MIN_PIPELINE_RUN_BUDGET,
   country: "",
   cityLocations: [],
@@ -118,6 +119,7 @@ interface AutomaticRunFormValues {
   searchTerms: string[];
   searchTermDraft: string;
   scoringInstructions: string;
+  postedWithinDays: number | null;
 }
 
 const HIDDEN_COUNTRY_KEYS = new Set(["usa/ca"]);
@@ -202,6 +204,7 @@ export const AutomaticRunTab: React.FC<AutomaticRunTabProps> = ({
       searchTerms: DEFAULT_VALUES.searchTerms,
       searchTermDraft: "",
       scoringInstructions: DEFAULT_VALUES.scoringInstructions,
+      postedWithinDays: DEFAULT_VALUES.postedWithinDays,
     },
   });
 
@@ -216,6 +219,7 @@ export const AutomaticRunTab: React.FC<AutomaticRunTabProps> = ({
   const workplaceTypes = watch("workplaceTypes");
   const searchScope = watch("searchScope");
   const matchStrictness = watch("matchStrictness");
+  const postedWithinDays = watch("postedWithinDays");
   const searchTerms = watch("searchTerms");
   const searchTermDraft = watch("searchTermDraft");
   const scoringInstructions = watch("scoringInstructions");
@@ -332,6 +336,7 @@ export const AutomaticRunTab: React.FC<AutomaticRunTabProps> = ({
       searchTerms: settings?.searchTerms?.value ?? DEFAULT_VALUES.searchTerms,
       searchTermDraft: "",
       scoringInstructions: DEFAULT_VALUES.scoringInstructions,
+      postedWithinDays: DEFAULT_VALUES.postedWithinDays,
     });
     setSelectedPreset(memory?.presetId ?? "custom");
     setAdvancedOpen(false);
@@ -392,6 +397,7 @@ export const AutomaticRunTab: React.FC<AutomaticRunTabProps> = ({
       matchStrictness,
       searchTerms,
       scoringInstructions: scoringInstructions.trim(),
+      postedWithinDays,
     };
   }, [
     topNInput,
@@ -406,6 +412,7 @@ export const AutomaticRunTab: React.FC<AutomaticRunTabProps> = ({
     matchStrictness,
     searchTerms,
     scoringInstructions,
+    postedWithinDays,
   ]);
 
   const workplaceTypeSelectionInvalid = workplaceTypes.length === 0;
@@ -557,6 +564,7 @@ export const AutomaticRunTab: React.FC<AutomaticRunTabProps> = ({
       minSuitabilityScore: values.minSuitabilityScore,
       runBudget: values.runBudget,
       scoringInstructions: values.scoringInstructions,
+      postedWithinDays: values.postedWithinDays,
       automaticPresetId: selectedPreset,
       watchlistSelectedSourceIds: [...selectedWatchlistSourceIds],
     }),
@@ -652,6 +660,9 @@ export const AutomaticRunTab: React.FC<AutomaticRunTabProps> = ({
     setValue("searchTerms", config.searchTerms, { shouldDirty: true });
     setValue("searchTermDraft", "");
     setValue("scoringInstructions", config.scoringInstructions ?? "", {
+      shouldDirty: true,
+    });
+    setValue("postedWithinDays", config.postedWithinDays ?? null, {
       shouldDirty: true,
     });
 
@@ -931,6 +942,7 @@ export const AutomaticRunTab: React.FC<AutomaticRunTabProps> = ({
                 <AutomaticRunAdvancedSettings
                   searchScope={searchScope}
                   matchStrictness={matchStrictness}
+                  postedWithinDays={postedWithinDays}
                   advancedOpen={advancedOpen}
                   topNInput={topNInput}
                   minScoreInput={minScoreInput}
@@ -942,6 +954,9 @@ export const AutomaticRunTab: React.FC<AutomaticRunTabProps> = ({
                   }
                   onMatchStrictnessChange={(value) =>
                     setValue("matchStrictness", value, { shouldDirty: true })
+                  }
+                  onPostedWithinDaysChange={(value) =>
+                    setValue("postedWithinDays", value, { shouldDirty: true })
                   }
                   onAdvancedOpenChange={setAdvancedOpen}
                   onTopNInputChange={(value) => {
