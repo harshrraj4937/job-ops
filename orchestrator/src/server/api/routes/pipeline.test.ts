@@ -428,6 +428,112 @@ describe.sequential("Pipeline API routes", () => {
     expect(body.data.config.postedWithinDays).toBe(30);
   });
 
+  it("keeps postedWithinDays when the AI emits the -1 no-mention sentinel", async () => {
+    const currentConfig: PipelineSearchPresetConfig = {
+      searchTerms: ["backend engineer"],
+      sources: ["linkedin"],
+      country: "united kingdom",
+      cityLocations: ["London"],
+      workplaceTypes: ["remote", "hybrid"],
+      searchScope: "selected_only",
+      matchStrictness: "exact_only",
+      topN: 10,
+      minSuitabilityScore: 55,
+      runBudget: 250,
+      scoringInstructions: "",
+      postedWithinDays: 7,
+      automaticPresetId: "custom",
+    };
+    mockCallJson.mockResolvedValueOnce({
+      success: true,
+      data: {
+        config: {
+          searchTerms: ["Backend Engineer"],
+          sources: ["linkedin"],
+          country: "united kingdom",
+          cityLocations: ["Manchester"],
+          workplaceTypes: ["remote", "hybrid"],
+          searchScope: "selected_only",
+          matchStrictness: "exact_only",
+          topN: 10,
+          minSuitabilityScore: 55,
+          runBudget: 250,
+          scoringInstructions: "",
+          postedWithinDays: -1,
+          automaticPresetId: "custom",
+        },
+        summary: "Added Manchester.",
+        warnings: [],
+      },
+    });
+
+    const res = await fetch(`${baseUrl}/api/pipeline/search-plan`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt: "Also search in Manchester.",
+        currentConfig,
+      }),
+    });
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.data.config.postedWithinDays).toBe(7);
+  });
+
+  it("clears postedWithinDays when the AI explicitly returns null", async () => {
+    const currentConfig: PipelineSearchPresetConfig = {
+      searchTerms: ["backend engineer"],
+      sources: ["linkedin"],
+      country: "united kingdom",
+      cityLocations: ["London"],
+      workplaceTypes: ["remote", "hybrid"],
+      searchScope: "selected_only",
+      matchStrictness: "exact_only",
+      topN: 10,
+      minSuitabilityScore: 55,
+      runBudget: 250,
+      scoringInstructions: "",
+      postedWithinDays: 7,
+      automaticPresetId: "custom",
+    };
+    mockCallJson.mockResolvedValueOnce({
+      success: true,
+      data: {
+        config: {
+          searchTerms: ["Backend Engineer"],
+          sources: ["linkedin"],
+          country: "united kingdom",
+          cityLocations: ["London"],
+          workplaceTypes: ["remote", "hybrid"],
+          searchScope: "selected_only",
+          matchStrictness: "exact_only",
+          topN: 10,
+          minSuitabilityScore: 55,
+          runBudget: 250,
+          scoringInstructions: "",
+          postedWithinDays: null,
+          automaticPresetId: "custom",
+        },
+        summary: "Widened the recency window.",
+        warnings: [],
+      },
+    });
+
+    const res = await fetch(`${baseUrl}/api/pipeline/search-plan`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt: "Search the last 3 months, broadest range.",
+        currentConfig,
+      }),
+    });
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.data.config.postedWithinDays).toBeNull();
+  });
+
   it("falls back safely when natural-language search planning fails", async () => {
     const currentConfig: PipelineSearchPresetConfig = {
       searchTerms: ["backend engineer"],

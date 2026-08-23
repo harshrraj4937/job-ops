@@ -266,7 +266,7 @@ describe("discoverJobsStep", () => {
     );
   });
 
-  it("omits jobspyHoursOld when postedWithinDays is null", async () => {
+  it("sends the no-cap sentinel for jobspyHoursOld when postedWithinDays is null", async () => {
     const settingsRepo = await import("@server/repositories/settings");
     const registryModule = await import("@server/extractors/registry");
     const jobspyManifest = {
@@ -294,7 +294,9 @@ describe("discoverJobsStep", () => {
     });
 
     const calledSettings = jobspyManifest.run.mock.calls[0]?.[0]?.settings;
-    expect(calledSettings).not.toHaveProperty("jobspyHoursOld");
+    expect(calledSettings).toEqual(
+      expect.objectContaining({ jobspyHoursOld: "0" }),
+    );
   });
 
   it("streams extractor progress detail while discovery is still running", async () => {

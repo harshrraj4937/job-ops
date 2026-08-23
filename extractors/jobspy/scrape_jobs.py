@@ -94,7 +94,7 @@ def _scrape_for_sites(
     search_term: str,
     location: str | None,
     results_wanted: int,
-    hours_old: int,
+    hours_old: int | None,
     country_indeed: str,
     linkedin_fetch_description: bool,
     is_remote: bool,
@@ -103,10 +103,11 @@ def _scrape_for_sites(
         "site_name": sites,
         "search_term": search_term,
         "results_wanted": results_wanted,
-        "hours_old": hours_old,
         "linkedin_fetch_description": linkedin_fetch_description,
         "is_remote": is_remote,
     }
+    if hours_old is not None:
+        kwargs["hours_old"] = hours_old
     if country_indeed and country_indeed.strip():
         kwargs["country_indeed"] = country_indeed
     if location and location.strip():
@@ -130,7 +131,7 @@ def _append_site_frame(
     search_term: str,
     location: str | None,
     results_wanted: int,
-    hours_old: int,
+    hours_old: int | None,
     country_indeed: str,
     linkedin_fetch_description: bool,
     is_remote: bool,
@@ -175,7 +176,10 @@ def main() -> int:
     indeed_location = _env_str("JOBSPY_INDEED_LOCATION", location)
     glassdoor_location = _env_str("JOBSPY_GLASSDOOR_LOCATION", location)
     results_wanted = _env_int("JOBSPY_RESULTS_WANTED", 200)
-    hours_old = _env_int("JOBSPY_HOURS_OLD", 72)
+    # 0 is a sentinel for "no recency filter" (wide/"3 months" search bucket);
+    # anything else, including the 72h default, is passed through as-is.
+    hours_old_raw = _env_int("JOBSPY_HOURS_OLD", 72)
+    hours_old = hours_old_raw if hours_old_raw > 0 else None
     country_indeed = _env_str("JOBSPY_COUNTRY_INDEED", "")
     linkedin_fetch_description = _env_bool("JOBSPY_LINKEDIN_FETCH_DESCRIPTION", True)
     is_remote = _env_bool("JOBSPY_IS_REMOTE", False)

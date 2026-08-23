@@ -42,11 +42,21 @@ const POSTED_WITHIN_DAYS_TO_HOURS: Record<number, number> = {
   30: 720,
 };
 
+// Forwarded to the JobSpy extractor as JOBSPY_HOURS_OLD. 0 is a sentinel the
+// extractor interprets as "no recency filter" (the "3 months" wide-search
+// bucket) — distinct from omitting the setting, which would fall through to
+// the extractor's own 72h JOBSPY_HOURS_OLD default and silently narrow the
+// search instead of widening it.
+const NO_RECENCY_CAP_HOURS_SENTINEL = 0;
+
 function derivePostedWithinHours(
   postedWithinDays: number | null | undefined,
-): number | null {
-  if (postedWithinDays == null) return null;
-  return POSTED_WITHIN_DAYS_TO_HOURS[postedWithinDays] ?? null;
+): number {
+  if (postedWithinDays == null) return NO_RECENCY_CAP_HOURS_SENTINEL;
+  return (
+    POSTED_WITHIN_DAYS_TO_HOURS[postedWithinDays] ??
+    NO_RECENCY_CAP_HOURS_SENTINEL
+  );
 }
 const DISCOVERY_SOURCE_TIMEOUT_MS = 10 * 60 * 1000;
 
@@ -256,9 +266,7 @@ export async function discoverJobsStep(args: {
           ).map(([key, value]) => [key, String(value)]),
         )
       : {}),
-    ...(postedWithinHours != null
-      ? { jobspyHoursOld: String(postedWithinHours) }
-      : {}),
+    jobspyHoursOld: String(postedWithinHours),
   };
   let existingJobUrlsPromise: Promise<string[]> | null = null;
   const getExistingJobUrls = (): Promise<string[]> => {
