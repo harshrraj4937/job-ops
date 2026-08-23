@@ -235,6 +235,9 @@ export interface PipelineSearchPresetConfig {
   minSuitabilityScore: number;
   runBudget: number;
   scoringInstructions?: string;
+  // Search-time recency filter, JobSpy sources only. See PipelineConfig for
+  // bucket semantics (1/7/30/null).
+  postedWithinDays?: number | null;
   automaticPresetId?: PipelineSearchPresetMode;
   // Optional per-run Watchlist source selection. Omitted = legacy behavior
   // (include every Watchlist source the user has saved). See issue #621.

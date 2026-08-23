@@ -291,6 +291,7 @@ describe.sequential("Pipeline API routes", () => {
       minSuitabilityScore: 55,
       runBudget: 250,
       scoringInstructions: "",
+      postedWithinDays: null,
       automaticPresetId: "custom",
     };
     mockCallJson.mockResolvedValueOnce({
@@ -313,6 +314,7 @@ describe.sequential("Pipeline API routes", () => {
           runBudget: 5000,
           scoringInstructions:
             "Prioritize senior backend platform roles and remote-first options.",
+          postedWithinDays: 7,
           automaticPresetId: "detailed",
         },
         summary:
@@ -361,6 +363,7 @@ describe.sequential("Pipeline API routes", () => {
         runBudget: 1000,
         scoringInstructions:
           "Prioritize senior backend platform roles and remote-first options.",
+        postedWithinDays: 7,
         automaticPresetId: "detailed",
       }),
     );
@@ -371,6 +374,58 @@ describe.sequential("Pipeline API routes", () => {
         expect.stringContaining("Removed sources"),
       ]),
     );
+  });
+
+  it("keeps postedWithinDays unset when the AI response omits it", async () => {
+    const currentConfig: PipelineSearchPresetConfig = {
+      searchTerms: ["backend engineer"],
+      sources: ["linkedin"],
+      country: "united kingdom",
+      cityLocations: ["London"],
+      workplaceTypes: ["remote", "hybrid"],
+      searchScope: "selected_only",
+      matchStrictness: "exact_only",
+      topN: 10,
+      minSuitabilityScore: 55,
+      runBudget: 250,
+      scoringInstructions: "",
+      postedWithinDays: 30,
+      automaticPresetId: "custom",
+    };
+    mockCallJson.mockResolvedValueOnce({
+      success: true,
+      data: {
+        config: {
+          searchTerms: ["Backend Engineer"],
+          sources: ["linkedin"],
+          country: "united kingdom",
+          cityLocations: ["London"],
+          workplaceTypes: ["remote", "hybrid"],
+          searchScope: "selected_only",
+          matchStrictness: "exact_only",
+          topN: 10,
+          minSuitabilityScore: 55,
+          runBudget: 250,
+          scoringInstructions: "",
+          automaticPresetId: "custom",
+        },
+        summary: "No changes needed.",
+        warnings: [],
+      },
+    });
+
+    const res = await fetch(`${baseUrl}/api/pipeline/search-plan`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt: "Keep everything the same.",
+        currentConfig,
+      }),
+    });
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.data.config.postedWithinDays).toBe(30);
   });
 
   it("falls back safely when natural-language search planning fails", async () => {
@@ -388,6 +443,7 @@ describe.sequential("Pipeline API routes", () => {
       minSuitabilityScore: 55,
       runBudget: 250,
       scoringInstructions: "",
+      postedWithinDays: null,
       automaticPresetId: "custom",
     };
     mockCallJson.mockResolvedValueOnce({
