@@ -68,4 +68,32 @@ describe("JobSpy manifest map-radius planning", () => {
       expect.objectContaining({ locations, resultsWanted: 50 }),
     );
   });
+
+  it("passes hoursOld from settings.jobspyHoursOld to runJobSpy", async () => {
+    await manifest.run({
+      source: "indeed",
+      selectedSources: ["indeed"],
+      settings: { jobspyHoursOld: "168" },
+      searchTerms: ["developer"],
+      selectedCountry: "united kingdom",
+    } as ExtractorRuntimeContext);
+
+    expect(runJobSpyMock).toHaveBeenCalledWith(
+      expect.objectContaining({ hoursOld: 168 }),
+    );
+  });
+
+  it("omits hoursOld when settings.jobspyHoursOld is not set", async () => {
+    await manifest.run({
+      source: "indeed",
+      selectedSources: ["indeed"],
+      settings: {},
+      searchTerms: ["developer"],
+      selectedCountry: "united kingdom",
+    } as ExtractorRuntimeContext);
+
+    expect(runJobSpyMock).toHaveBeenCalledWith(
+      expect.objectContaining({ hoursOld: undefined }),
+    );
+  });
 });
