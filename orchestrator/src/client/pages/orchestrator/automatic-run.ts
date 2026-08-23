@@ -26,11 +26,47 @@ export const WORKPLACE_TYPE_OPTIONS: WorkplaceType[] = [
   "onsite",
 ];
 
+export type PostedWithinBucket = "today" | "week" | "month" | "wide";
+
+export const POSTED_WITHIN_OPTIONS: Array<{
+  value: PostedWithinBucket;
+  label: string;
+  description: string;
+}> = [
+  { value: "today", label: "Today", description: "Posted in the last 24 hours." },
+  { value: "week", label: "7 days", description: "Posted in the last week." },
+  { value: "month", label: "30 days", description: "Posted in the last month." },
+  {
+    value: "wide",
+    label: "3 months",
+    description: "No recency cap — the widest search.",
+  },
+];
+
+export function postedWithinDaysToBucket(
+  days: number | null,
+): PostedWithinBucket {
+  if (days === 1) return "today";
+  if (days === 7) return "week";
+  if (days === 30) return "month";
+  return "wide";
+}
+
+export function postedWithinBucketToDays(
+  bucket: PostedWithinBucket,
+): number | null {
+  if (bucket === "today") return 1;
+  if (bucket === "week") return 7;
+  if (bucket === "month") return 30;
+  return null;
+}
+
 export interface AutomaticRunValues {
   topN: number;
   minSuitabilityScore: number;
   searchTerms: string[];
   scoringInstructions: string;
+  postedWithinDays: number | null;
   runBudget: number;
   country: string;
   cityLocations: string[];

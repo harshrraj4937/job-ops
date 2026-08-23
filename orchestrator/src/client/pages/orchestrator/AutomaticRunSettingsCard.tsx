@@ -32,6 +32,10 @@ import {
   type AutomaticRunValues,
   MATCH_STRICTNESS_OPTIONS,
   parseCityLocationsInput,
+  type PostedWithinBucket,
+  POSTED_WITHIN_OPTIONS,
+  postedWithinBucketToDays,
+  postedWithinDaysToBucket,
   SEARCH_SCOPE_OPTIONS,
   WORKPLACE_TYPE_OPTIONS,
   type WorkplaceType,
@@ -317,6 +321,40 @@ function RadioOptionGroup({
         onValueChange={onChange}
       />
     </div>
+  );
+}
+
+interface AutomaticPostedWithinCardProps {
+  postedWithinDays: number | null;
+  onPostedWithinDaysChange: (value: number | null) => void;
+}
+
+export function AutomaticPostedWithinCard({
+  postedWithinDays,
+  onPostedWithinDaysChange,
+}: AutomaticPostedWithinCardProps) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base font-semibold">
+          Posted within
+        </CardTitle>
+        <CardDescription>
+          Search for jobs posted most recently, or leave it wide.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <AutomaticChoiceCardGroup
+          ariaLabel="Posted within"
+          value={postedWithinDaysToBucket(postedWithinDays)}
+          columns={4}
+          options={POSTED_WITHIN_OPTIONS}
+          onValueChange={(bucket: PostedWithinBucket) =>
+            onPostedWithinDaysChange(postedWithinBucketToDays(bucket))
+          }
+        />
+      </CardContent>
+    </Card>
   );
 }
 

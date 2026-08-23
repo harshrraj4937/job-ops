@@ -6,6 +6,8 @@ import {
   inferAutomaticPresetSelection,
   loadAutomaticRunMemory,
   parseSearchTermsInput,
+  postedWithinBucketToDays,
+  postedWithinDaysToBucket,
   RUN_MEMORY_STORAGE_KEY,
   saveAutomaticRunMemory,
 } from "./automatic-run";
@@ -290,5 +292,22 @@ describe("automatic-run utilities", () => {
       "platform",
       "api",
     ]);
+  });
+});
+
+describe("posted-within bucket helpers", () => {
+  it("maps days to buckets", () => {
+    expect(postedWithinDaysToBucket(1)).toBe("today");
+    expect(postedWithinDaysToBucket(7)).toBe("week");
+    expect(postedWithinDaysToBucket(30)).toBe("month");
+    expect(postedWithinDaysToBucket(null)).toBe("wide");
+    expect(postedWithinDaysToBucket(15)).toBe("wide");
+  });
+
+  it("maps buckets back to days", () => {
+    expect(postedWithinBucketToDays("today")).toBe(1);
+    expect(postedWithinBucketToDays("week")).toBe(7);
+    expect(postedWithinBucketToDays("month")).toBe(30);
+    expect(postedWithinBucketToDays("wide")).toBeNull();
   });
 });

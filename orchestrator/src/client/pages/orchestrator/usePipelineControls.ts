@@ -112,6 +112,7 @@ export function usePipelineControls(
       runBudget: number;
       searchTerms: string[];
       scoringInstructions: string;
+      postedWithinDays: number | null;
       country: string;
       cityLocations: string[];
       locationMode: LocationInputMode;
@@ -131,6 +132,7 @@ export function usePipelineControls(
           runBudget: config.runBudget,
           searchTerms: config.searchTerms,
           scoringInstructions: config.scoringInstructions,
+          postedWithinDays: config.postedWithinDays,
           country: config.country,
           cityLocations: config.cityLocations,
           proximity: config.locationMode === "radius" ? config.proximity : null,

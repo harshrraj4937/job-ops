@@ -35,6 +35,29 @@ import {
 import { discoverWatchlistJobsForPipeline } from "./watchlist-jobs";
 
 const DISCOVERY_CONCURRENCY = 3;
+
+const POSTED_WITHIN_DAYS_TO_HOURS: Record<number, number> = {
+  1: 24,
+  7: 168,
+  30: 720,
+};
+
+// Forwarded to the JobSpy extractor as JOBSPY_HOURS_OLD. 0 is a sentinel the
+// extractor interprets as "no recency filter" (the "3 months" wide-search
+// bucket) — distinct from omitting the setting, which would fall through to
+// the extractor's own 72h JOBSPY_HOURS_OLD default and silently narrow the
+// search instead of widening it.
+const NO_RECENCY_CAP_HOURS_SENTINEL = 0;
+
+function derivePostedWithinHours(
+  postedWithinDays: number | null | undefined,
+): number {
+  if (postedWithinDays == null) return NO_RECENCY_CAP_HOURS_SENTINEL;
+  return (
+    POSTED_WITHIN_DAYS_TO_HOURS[postedWithinDays] ??
+    NO_RECENCY_CAP_HOURS_SENTINEL
+  );
+}
 const DISCOVERY_SOURCE_TIMEOUT_MS = 10 * 60 * 1000;
 
 type DiscoveryTaskResult = {
@@ -228,8 +251,11 @@ export async function discoverJobsStep(args: {
   const compatibleSources = sourcePlans
     .filter(({ plan }) => plan.canRun)
     .map(({ source }) => source);
-  const runSettings =
-    args.mergedConfig.runBudget !== undefined
+  const postedWithinHours = derivePostedWithinHours(
+    args.mergedConfig.postedWithinDays,
+  );
+  const runSettings = {
+    ...(args.mergedConfig.runBudget !== undefined
       ? Object.fromEntries(
           Object.entries(
             deriveExtractorLimits({
@@ -239,7 +265,9 @@ export async function discoverJobsStep(args: {
             }),
           ).map(([key, value]) => [key, String(value)]),
         )
-      : {};
+      : {}),
+    jobspyHoursOld: String(postedWithinHours),
+  };
   let existingJobUrlsPromise: Promise<string[]> | null = null;
   const getExistingJobUrls = (): Promise<string[]> => {
     if (!existingJobUrlsPromise) {

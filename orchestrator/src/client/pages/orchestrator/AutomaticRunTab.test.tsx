@@ -1035,6 +1035,63 @@ describe("AutomaticRunTab", () => {
     });
   });
 
+  it("defaults posted-within to the wide 3-month option", () => {
+    render(
+      <AutomaticRunTab
+        open
+        settings={createAppSettings()}
+        enabledSources={["linkedin"]}
+        pipelineSources={["linkedin"]}
+        onToggleSource={vi.fn()}
+        onSetPipelineSources={vi.fn()}
+        isPipelineRunning={false}
+        onSaveAndRun={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+
+    openConfigureDetails();
+
+    expect(screen.getByLabelText("3 months")).toBeChecked();
+  });
+
+  it("selecting a posted-within bucket updates the run request", async () => {
+    const onSaveAndRun = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <AutomaticRunTab
+        open
+        settings={createAppSettings({
+          jobspyCountryIndeed: {
+            value: "croatia",
+            default: "",
+            override: "croatia",
+          },
+          locationSearchMode: {
+            value: "cities",
+            default: "radius",
+            override: "cities",
+          },
+        })}
+        enabledSources={["linkedin"]}
+        pipelineSources={["linkedin"]}
+        onToggleSource={vi.fn()}
+        onSetPipelineSources={vi.fn()}
+        isPipelineRunning={false}
+        onSaveAndRun={onSaveAndRun}
+      />,
+    );
+
+    openConfigureDetails();
+    fireEvent.click(screen.getByLabelText("7 days"));
+    fireEvent.click(screen.getByRole("button", { name: "Run search" }));
+
+    await waitFor(() => {
+      expect(onSaveAndRun).toHaveBeenCalledWith(
+        expect.objectContaining({ postedWithinDays: 7 }),
+      );
+    });
+  });
+
   it("clamps max jobs discovered to 50 before submitting", async () => {
     const onSaveAndRun = vi.fn().mockResolvedValue(undefined);
 

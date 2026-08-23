@@ -291,6 +291,7 @@ describe.sequential("Pipeline API routes", () => {
       minSuitabilityScore: 55,
       runBudget: 250,
       scoringInstructions: "",
+      postedWithinDays: null,
       automaticPresetId: "custom",
     };
     mockCallJson.mockResolvedValueOnce({
@@ -313,6 +314,7 @@ describe.sequential("Pipeline API routes", () => {
           runBudget: 5000,
           scoringInstructions:
             "Prioritize senior backend platform roles and remote-first options.",
+          postedWithinDays: 7,
           automaticPresetId: "detailed",
         },
         summary:
@@ -361,6 +363,7 @@ describe.sequential("Pipeline API routes", () => {
         runBudget: 1000,
         scoringInstructions:
           "Prioritize senior backend platform roles and remote-first options.",
+        postedWithinDays: 7,
         automaticPresetId: "detailed",
       }),
     );
@@ -371,6 +374,164 @@ describe.sequential("Pipeline API routes", () => {
         expect.stringContaining("Removed sources"),
       ]),
     );
+  });
+
+  it("keeps postedWithinDays unset when the AI response omits it", async () => {
+    const currentConfig: PipelineSearchPresetConfig = {
+      searchTerms: ["backend engineer"],
+      sources: ["linkedin"],
+      country: "united kingdom",
+      cityLocations: ["London"],
+      workplaceTypes: ["remote", "hybrid"],
+      searchScope: "selected_only",
+      matchStrictness: "exact_only",
+      topN: 10,
+      minSuitabilityScore: 55,
+      runBudget: 250,
+      scoringInstructions: "",
+      postedWithinDays: 30,
+      automaticPresetId: "custom",
+    };
+    mockCallJson.mockResolvedValueOnce({
+      success: true,
+      data: {
+        config: {
+          searchTerms: ["Backend Engineer"],
+          sources: ["linkedin"],
+          country: "united kingdom",
+          cityLocations: ["London"],
+          workplaceTypes: ["remote", "hybrid"],
+          searchScope: "selected_only",
+          matchStrictness: "exact_only",
+          topN: 10,
+          minSuitabilityScore: 55,
+          runBudget: 250,
+          scoringInstructions: "",
+          automaticPresetId: "custom",
+        },
+        summary: "No changes needed.",
+        warnings: [],
+      },
+    });
+
+    const res = await fetch(`${baseUrl}/api/pipeline/search-plan`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt: "Keep everything the same.",
+        currentConfig,
+      }),
+    });
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.data.config.postedWithinDays).toBe(30);
+  });
+
+  it("keeps postedWithinDays when the AI emits the -1 no-mention sentinel", async () => {
+    const currentConfig: PipelineSearchPresetConfig = {
+      searchTerms: ["backend engineer"],
+      sources: ["linkedin"],
+      country: "united kingdom",
+      cityLocations: ["London"],
+      workplaceTypes: ["remote", "hybrid"],
+      searchScope: "selected_only",
+      matchStrictness: "exact_only",
+      topN: 10,
+      minSuitabilityScore: 55,
+      runBudget: 250,
+      scoringInstructions: "",
+      postedWithinDays: 7,
+      automaticPresetId: "custom",
+    };
+    mockCallJson.mockResolvedValueOnce({
+      success: true,
+      data: {
+        config: {
+          searchTerms: ["Backend Engineer"],
+          sources: ["linkedin"],
+          country: "united kingdom",
+          cityLocations: ["Manchester"],
+          workplaceTypes: ["remote", "hybrid"],
+          searchScope: "selected_only",
+          matchStrictness: "exact_only",
+          topN: 10,
+          minSuitabilityScore: 55,
+          runBudget: 250,
+          scoringInstructions: "",
+          postedWithinDays: -1,
+          automaticPresetId: "custom",
+        },
+        summary: "Added Manchester.",
+        warnings: [],
+      },
+    });
+
+    const res = await fetch(`${baseUrl}/api/pipeline/search-plan`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt: "Also search in Manchester.",
+        currentConfig,
+      }),
+    });
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.data.config.postedWithinDays).toBe(7);
+  });
+
+  it("clears postedWithinDays when the AI explicitly returns null", async () => {
+    const currentConfig: PipelineSearchPresetConfig = {
+      searchTerms: ["backend engineer"],
+      sources: ["linkedin"],
+      country: "united kingdom",
+      cityLocations: ["London"],
+      workplaceTypes: ["remote", "hybrid"],
+      searchScope: "selected_only",
+      matchStrictness: "exact_only",
+      topN: 10,
+      minSuitabilityScore: 55,
+      runBudget: 250,
+      scoringInstructions: "",
+      postedWithinDays: 7,
+      automaticPresetId: "custom",
+    };
+    mockCallJson.mockResolvedValueOnce({
+      success: true,
+      data: {
+        config: {
+          searchTerms: ["Backend Engineer"],
+          sources: ["linkedin"],
+          country: "united kingdom",
+          cityLocations: ["London"],
+          workplaceTypes: ["remote", "hybrid"],
+          searchScope: "selected_only",
+          matchStrictness: "exact_only",
+          topN: 10,
+          minSuitabilityScore: 55,
+          runBudget: 250,
+          scoringInstructions: "",
+          postedWithinDays: null,
+          automaticPresetId: "custom",
+        },
+        summary: "Widened the recency window.",
+        warnings: [],
+      },
+    });
+
+    const res = await fetch(`${baseUrl}/api/pipeline/search-plan`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt: "Search the last 3 months, broadest range.",
+        currentConfig,
+      }),
+    });
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.data.config.postedWithinDays).toBeNull();
   });
 
   it("falls back safely when natural-language search planning fails", async () => {
@@ -388,6 +549,7 @@ describe.sequential("Pipeline API routes", () => {
       minSuitabilityScore: 55,
       runBudget: 250,
       scoringInstructions: "",
+      postedWithinDays: null,
       automaticPresetId: "custom",
     };
     mockCallJson.mockResolvedValueOnce({
@@ -847,6 +1009,38 @@ describe.sequential("Pipeline API routes", () => {
     expect(blockedNaukriRes.status).toBe(400);
     expect(blockedNaukriBody.ok).toBe(false);
     expect(blockedNaukriBody.error.message).toContain("incompatible");
+  });
+
+  it("accepts and forwards postedWithinDays on a manual pipeline run", async () => {
+    const { runPipeline } = await import("@server/pipeline/index");
+    const res = await fetch(`${baseUrl}/api/pipeline/run`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sources: ["gradcracker"],
+        postedWithinDays: 7,
+      }),
+    });
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.ok).toBe(true);
+    expect(runPipeline).toHaveBeenCalledWith(
+      expect.objectContaining({ postedWithinDays: 7 }),
+      expect.anything(),
+    );
+  });
+
+  it("rejects an out-of-range postedWithinDays value", async () => {
+    const res = await fetch(`${baseUrl}/api/pipeline/run`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sources: ["gradcracker"],
+        postedWithinDays: 15,
+      }),
+    });
+    expect(res.status).toBe(400);
   });
 
   it("returns a standard quota error when hosted pipeline runs are exhausted", async () => {

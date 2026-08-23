@@ -253,6 +253,11 @@ pipelineRouter.get("/runs", async (_req: Request, res: Response) => {
   }
 });
 
+const postedWithinDaysSchema = z
+  .union([z.literal(1), z.literal(7), z.literal(30)])
+  .nullable()
+  .optional();
+
 const pipelineSearchPresetConfigSchema = z.object({
   searchTerms: z.array(z.string().trim().min(1).max(200)).min(1).max(100),
   sources: z.array(pipelineSourceSchema).min(1),
@@ -274,6 +279,7 @@ const pipelineSearchPresetConfigSchema = z.object({
   minSuitabilityScore: z.number().int().min(0).max(100),
   runBudget: pipelineRunBudgetSchema,
   scoringInstructions: z.string().trim().max(4000).optional().default(""),
+  postedWithinDays: postedWithinDaysSchema,
   automaticPresetId: z
     .enum(["fast", "balanced", "detailed", "custom"])
     .optional(),
@@ -501,6 +507,7 @@ const runPipelineSchema = z.object({
   runBudget: pipelineRunBudgetSchema.optional(),
   searchTerms: z.array(z.string().trim().min(1)).optional(),
   scoringInstructions: z.string().trim().max(4000).optional(),
+  postedWithinDays: postedWithinDaysSchema,
   country: z.string().trim().optional(),
   cityLocations: z.array(z.string().trim().min(1)).optional(),
   proximity: z
@@ -623,6 +630,7 @@ pipelineRouter.post("/run", async (req: Request, res: Response) => {
           sources: config.sources,
           scoringInstructions: config.scoringInstructions,
           runBudget: config.runBudget,
+          postedWithinDays: config.postedWithinDays,
           locationIntent,
           watchlistSelectedSourceIds: config.watchlistSelectedSourceIds,
         },

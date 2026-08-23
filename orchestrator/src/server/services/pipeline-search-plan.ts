@@ -96,6 +96,13 @@ const SEARCH_PLAN_SCHEMA: JsonSchemaDefinition = {
           minSuitabilityScore: { type: "number" },
           runBudget: { type: "number" },
           scoringInstructions: { type: "string" },
+          postedWithinDays: {
+            type: ["number", "null"],
+            // -1 is a sentinel meaning "recency not mentioned, keep the
+            // current setting" — distinct from null, which is an explicit
+            // "3 months or broader" choice. See normalizePostedWithinDays.
+            enum: [1, 7, 30, null, -1],
+          },
           automaticPresetId: {
             type: "string",
             enum: [...PRESET_VALUES],
@@ -113,6 +120,7 @@ const SEARCH_PLAN_SCHEMA: JsonSchemaDefinition = {
           "minSuitabilityScore",
           "runBudget",
           "scoringInstructions",
+          "postedWithinDays",
           "automaticPresetId",
         ],
         additionalProperties: false,
@@ -261,6 +269,23 @@ function normalizeScoringInstructions(
   return raw.slice(0, 4000);
 }
 
+const POSTED_WITHIN_DAYS_VALUES = [1, 7, 30] as const;
+
+function normalizePostedWithinDays(
+  value: unknown,
+  fallback: number | null,
+): number | null {
+  if (value === -1) return fallback;
+  if (value === null) return null;
+  if (
+    typeof value === "number" &&
+    POSTED_WITHIN_DAYS_VALUES.includes(value as 1 | 7 | 30)
+  ) {
+    return value;
+  }
+  return fallback;
+}
+
 function filterCompatibleSources(args: {
   config: PipelineSearchPresetConfig;
   registry: ExtractorRegistry;
@@ -393,6 +418,10 @@ export function normalizePipelineSearchPlanConfig(args: {
       candidate?.scoringInstructions,
       currentConfig.scoringInstructions ?? "",
     ),
+    postedWithinDays: normalizePostedWithinDays(
+      candidate?.postedWithinDays,
+      currentConfig.postedWithinDays ?? null,
+    ),
     automaticPresetId: PRESET_VALUES.includes(
       candidate?.automaticPresetId as (typeof PRESET_VALUES)[number],
     )
@@ -431,6 +460,8 @@ function buildPrompt(args: {
     "- Use conservative run volume unless the user asks for broad/deep search.",
     "- Convert explicit ranking preferences into scoringInstructions. Examples: salary floor, lower-score graduate programs, prioritize sponsorship, prefer backend API work.",
     "- Do not invent scoring preferences. If the user did not specify ranking preferences, keep current scoringInstructions.",
+    "- If the user mentions a recency requirement (e.g. 'posted today', 'this week', 'last 7 days', 'last month', 'last 30 days', 'last 3 months'), set postedWithinDays to the closest bucket: today -> 1, this week/7 days -> 7, this month/30 days -> 30, 3 months or broader -> null.",
+    "- Do not invent a recency preference the user didn't state. If they did not mention timing at all, set postedWithinDays to the sentinel value -1 so the current setting is preserved; never emit null for an unmentioned recency.",
     "- Write summary in neutral product voice, not first person. Use wording like 'The search was updated...' or 'Search settings were updated...', never 'I updated...' or 'I have updated...'.",
     "- Add warnings for assumptions, ignored requests, or source/location caveats.",
     "",
