@@ -27,7 +27,11 @@ services:
       - PYTHON_PATH=/usr/bin/python3
       # Codex runtime home (stores auth and config)
       - CODEX_HOME=/app/codex-home
+      # Docling PDF/DOCX-to-markdown sidecar
+      - DOCLING_URL=http://docling-api:5001
 
+    depends_on:
+      - docling-api
     env_file:
       - path: ./.env
         required: false
@@ -95,6 +99,23 @@ services:
       timeout: 10s
       retries: 3
       start_period: 10s
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  docling-api:
+    image: quay.io/docling-project/docling-serve
+    # no container_name — required for --scale docling-api=N to work
+    restart: unless-stopped
+    environment:
+      - DOCLING_ARTIFACTS_PATH=/app/models
+      - OMP_NUM_THREADS=4
+    volumes:
+      - ./local_docling_models:/app/models
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
 
 secrets:
   github_token:

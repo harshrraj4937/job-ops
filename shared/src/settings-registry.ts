@@ -86,6 +86,7 @@ export const DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6";
 export const DEFAULT_GLM_MODEL = "glm-5.1";
 export const DEFAULT_CODEX_MODEL = "gpt-5.4-mini";
 export const DEFAULT_CLAUDE_CLI_MODEL = "claude-sonnet-5";
+export const DEFAULT_MISTRAL_MODEL = "mistral-medium-latest";
 
 export function getDefaultModelForProvider(
   provider: string | null | undefined,
@@ -120,6 +121,10 @@ export function getDefaultModelForProvider(
 
   if (normalizedProvider === "codex") {
     return DEFAULT_CODEX_MODEL;
+  }
+
+  if (normalizedProvider === "mistral") {
+    return DEFAULT_MISTRAL_MODEL;
   }
 
   if (normalizedProvider === "ollama") {

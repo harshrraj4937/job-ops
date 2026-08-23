@@ -15,7 +15,13 @@ export const ollamaStrategy = createProviderStrategy({
     return {
       url: joinUrl(baseUrl, "/v1/chat/completions"),
       headers: buildHeaders({ apiKey, provider: "ollama" }),
-      body: buildChatCompletionsBody({ mode, model, messages, jsonSchema }),
+      body: buildChatCompletionsBody({
+        mode,
+        model,
+        messages,
+        jsonSchema,
+        extra: { reasoning_effort: "none" },
+      }),
     };
   },
   extractText: extractChatCompletionsText,

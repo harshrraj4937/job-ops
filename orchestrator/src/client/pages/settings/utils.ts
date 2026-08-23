@@ -33,6 +33,7 @@ export const LLM_PROVIDERS = [
   "gemini_cli",
   "claude_cli",
   "codex",
+  "mistral",
 ] as const;
 
 export type LlmProviderId = (typeof LLM_PROVIDERS)[number];
@@ -45,6 +46,7 @@ export const LLM_MODEL_SUGGESTION_PROVIDERS = [
   "claude_cli",
   "ollama",
   "requesty",
+  "mistral",
 ] as const;
 
 export const LLM_PROVIDER_LABELS: Record<LlmProviderId, string> = {
@@ -60,6 +62,7 @@ export const LLM_PROVIDER_LABELS: Record<LlmProviderId, string> = {
   gemini_cli: "Gemini (CLI)",
   claude_cli: "Claude (CLI)",
   codex: "Codex",
+  mistral: "Mistral AI",
 };
 
 const PROVIDERS_WITH_API_KEY = new Set<LlmProviderId>([
@@ -70,6 +73,7 @@ const PROVIDERS_WITH_API_KEY = new Set<LlmProviderId>([
   "openai_compatible",
   "glm",
   "gemini",
+  "mistral",
 ]);
 
 const PROVIDERS_WITH_OPTIONAL_API_KEY = new Set<LlmProviderId>(["ollama"]);
@@ -102,6 +106,8 @@ const PROVIDER_HINTS: Record<LlmProviderId, string> = {
     "Claude (CLI) runs the official Claude Code CLI on this host using your subscription token or API key — no JobOps LLM key.",
   codex:
     "Codex runs through a local app-server process and uses your Codex login session.",
+  mistral:
+    "Mistral uses the OpenAI-compatible chat completions API with your Mistral API key.",
 };
 
 const PROVIDER_KEY_HELPERS: Record<
@@ -146,6 +152,10 @@ const PROVIDER_KEY_HELPERS: Record<
     text: "Authenticate with the Claude CLI (claude setup-token); see docs link below",
   },
   codex: { text: "No API key required when Codex is authenticated locally" },
+  mistral: {
+    text: "Create a key at console.mistral.ai",
+    href: "https://console.mistral.ai/api-keys",
+  },
 };
 
 const BASE_URL_PROVIDERS = [

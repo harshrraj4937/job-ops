@@ -48,5 +48,12 @@ export function resolveLlmApiKey(options: {
     return toStringOrNull(getOriginalEnvValue("REQUESTY_API_KEY"));
   }
 
+  if (
+    provider === "mistral" &&
+    toStringOrNull(getOriginalEnvValue("MISTRAL_API_KEY"))
+  ) {
+    return toStringOrNull(getOriginalEnvValue("MISTRAL_API_KEY"));
+  }
+
   return null;
 }

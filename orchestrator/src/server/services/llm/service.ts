@@ -245,7 +245,8 @@ export class LlmService {
       this.provider !== "glm" &&
       this.provider !== "gemini" &&
       this.provider !== "ollama" &&
-      this.provider !== "requesty"
+      this.provider !== "requesty" &&
+      this.provider !== "mistral"
     ) {
       return [];
     }
@@ -265,6 +266,9 @@ export class LlmService {
       }
       if (this.provider === "requesty") {
         return this.listRequestyModels();
+      }
+      if (this.provider === "mistral") {
+        return this.listMistralModels();
       }
       return this.listOllamaModels();
     })();
@@ -646,6 +650,29 @@ export class LlmService {
       .filter(Boolean);
   }
 
+  private async listMistralModels(): Promise<string[]> {
+    const response = await fetch(joinUrl(this.baseUrl, "/v1/models"), {
+      method: "GET",
+      headers: buildHeaders({
+        apiKey: this.apiKey,
+        provider: this.provider,
+      }),
+    });
+
+    if (!response.ok) {
+      const detail = await getResponseDetail(response);
+      throw new Error(detail || `Mistral returned ${response.status}.`);
+    }
+
+    const payload = (await response.json()) as {
+      data?: Array<{ id?: string | null }>;
+    };
+    return (payload.data ?? [])
+      .map((entry) => entry.id?.trim() ?? "")
+      .filter(isMistralTextGenerationModel)
+      .filter(Boolean);
+  }
+
   private async listOllamaModels(): Promise<string[]> {
     const response = await fetch(joinUrl(this.baseUrl, "/api/tags"), {
       method: "GET",
@@ -695,6 +722,7 @@ function normalizeProvider(
   if (normalized === "ollama") return "ollama";
   if (normalized === "codex") return "codex";
   if (normalized === "requesty") return "requesty";
+  if (normalized === "mistral") return "mistral";
   if (normalized && normalized !== "openrouter") {
     logger.warn("Unknown LLM provider, defaulting to openrouter", {
       normalized,
@@ -810,6 +838,22 @@ function isGlmTextGenerationModel(model: string): boolean {
   }
 
   return normalized.startsWith("glm") || normalized.startsWith("charglm");
+}
+
+function isMistralTextGenerationModel(model: string): boolean {
+  const normalized = model.trim().toLowerCase();
+  if (!normalized) return false;
+
+  const blockedPatterns = [
+    "embed",
+    "moderation",
+    "ocr",
+    "audio",
+    "voxtral",
+    "transcribe",
+    "tts",
+  ];
+  return !blockedPatterns.some((pattern) => normalized.includes(pattern));
 }
 
 function sortModels(models: string[], preferredModel: string | null): string[] {

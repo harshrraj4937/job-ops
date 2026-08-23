@@ -6,6 +6,7 @@ import { geminiStrategy } from "./gemini";
 import { geminiCliStrategy } from "./gemini_cli";
 import { glmStrategy } from "./glm";
 import { lmStudioStrategy } from "./lmstudio";
+import { mistralStrategy } from "./mistral";
 import { ollamaStrategy } from "./ollama";
 import { openAiStrategy } from "./openai";
 import { openAiCompatibleStrategy } from "./openai-compatible";
@@ -25,4 +26,5 @@ export const strategies: Record<LlmProvider, ProviderStrategy> = {
   gemini_cli: geminiCliStrategy,
   claude_cli: claudeCliStrategy,
   codex: codexStrategy,
+  mistral: mistralStrategy,
 };

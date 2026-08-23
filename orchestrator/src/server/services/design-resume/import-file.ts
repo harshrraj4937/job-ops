@@ -13,6 +13,7 @@ import {
   extractPdfText,
   PdfTextExtractionError,
 } from "@server/services/document-text-extraction";
+import { convertDocumentToMarkdown } from "@server/services/docling/client";
 import { ClaudeCliClient } from "@server/services/llm/claude-cli/client";
 import { CodexClient } from "@server/services/llm/codex/client";
 import { GeminiCliClient } from "@server/services/llm/gemini-cli/client";
@@ -49,7 +50,8 @@ type SupportedRuntimeProvider =
   | "codex"
   | "openai_compatible"
   | "ollama"
-  | "lmstudio";
+  | "lmstudio"
+  | "mistral";
 
 const DESIGN_RESUME_IMPORT_CLI_JSON_SCHEMA: JsonSchemaDefinition = {
   name: "design_resume_import",
@@ -346,6 +348,7 @@ function normalizeRuntimeProvider(
   if (mapped === "openai_compatible") return "openai_compatible";
   if (mapped === "ollama") return "ollama";
   if (mapped === "lmstudio") return "lmstudio";
+  if (mapped === "mistral") return "mistral";
   return null;
 }
 
@@ -465,7 +468,7 @@ function appendVersionedPath(baseUrl: string, path: string): string {
 
 function resolveChatCompletionsUrl(
   baseUrlOrEndpoint: string,
-  provider: "openai_compatible" | "glm" | "ollama" | "lmstudio",
+  provider: "openai_compatible" | "glm" | "ollama" | "lmstudio" | "mistral",
 ): string {
   const normalized = normalizeBaseUrlOrEndpoint(baseUrlOrEndpoint);
   if (
@@ -1107,7 +1110,7 @@ function parseReactiveResumeJsonFile(content: string): DesignResumeJson {
 }
 
 function buildCapabilityErrorMessage(provider: string): string {
-  return `Resume file import is not available for the current AI provider (${provider}). Connect OpenAI, OpenRouter, Gemini, Gemini (CLI), Codex, OpenAI-compatible, Ollama, or LM Studio to import resumes. PDF and DOCX files can be converted to plain text locally before extraction when native file upload is unavailable.`;
+  return `Resume file import is not available for the current AI provider (${provider}). Connect OpenAI, OpenRouter, Gemini, Gemini (CLI), Codex, OpenAI-compatible, Ollama, LM Studio, or Mistral to import resumes. PDF and DOCX files can be converted to plain text locally before extraction when native file upload is unavailable.`;
 }
 
 function isFileCapabilityError(message: string): boolean {
@@ -1164,7 +1167,8 @@ function isTextOnlyImportProvider(provider: SupportedRuntimeProvider): boolean {
     provider === "glm" ||
     provider === "ollama" ||
     provider === "lmstudio" ||
-    provider === "codex"
+    provider === "codex" ||
+    provider === "mistral"
   );
 }
 
@@ -1173,7 +1177,8 @@ function providerRequiresApiKey(provider: SupportedRuntimeProvider): boolean {
     provider === "openai" ||
     provider === "openrouter" ||
     provider === "gemini" ||
-    provider === "glm"
+    provider === "glm" ||
+    provider === "mistral"
   );
 }
 
@@ -1181,7 +1186,21 @@ async function extractInitialDocumentText(input: {
   provider: SupportedRuntimeProvider;
   mediaType: SupportedImportMediaType;
   decoded: Buffer;
+  fileName: string;
 }): Promise<string | null> {
+  if (input.provider === "mistral") {
+    if (
+      input.mediaType === "application/pdf" ||
+      input.mediaType === DOCX_MIME
+    ) {
+      return convertDocumentToMarkdown({
+        decoded: input.decoded,
+        fileName: input.fileName,
+        mediaType: input.mediaType,
+      });
+    }
+    return null;
+  }
   if (input.mediaType === DOCX_MIME) {
     return extractResumeDocxText(input.decoded);
   }
@@ -1497,16 +1516,17 @@ async function extractWithGemini(args: {
 }
 
 function getDefaultChatCompletionsBaseUrl(
-  provider: "openai_compatible" | "glm" | "ollama" | "lmstudio",
+  provider: "openai_compatible" | "glm" | "ollama" | "lmstudio" | "mistral",
 ): string {
   if (provider === "ollama") return "http://localhost:11434";
   if (provider === "lmstudio") return "http://localhost:1234";
   if (provider === "glm") return "https://api.z.ai/api/paas/v4";
+  if (provider === "mistral") return "https://api.mistral.ai";
   return "https://api.openai.com";
 }
 
 async function extractWithTextChatCompletions(args: {
-  provider: "openai_compatible" | "glm" | "ollama" | "lmstudio";
+  provider: "openai_compatible" | "glm" | "ollama" | "lmstudio" | "mistral";
   apiKey: string | null;
   baseUrl: string | null;
   model: string;
@@ -1799,7 +1819,8 @@ async function extractResumeFromProvider(args: {
     args.provider === "openai_compatible" ||
     args.provider === "glm" ||
     args.provider === "ollama" ||
-    args.provider === "lmstudio"
+    args.provider === "lmstudio" ||
+    args.provider === "mistral"
   ) {
     const text = args.documentText?.trim();
     if (!text) {
@@ -1921,6 +1942,7 @@ export async function importDesignResumeFromFile(
       provider,
       mediaType,
       decoded,
+      fileName,
     });
     logger.info("Design resume file import text extraction completed", {
       requestId: requestId ?? null,

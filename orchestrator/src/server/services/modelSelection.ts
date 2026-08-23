@@ -94,6 +94,7 @@ function getDefaultBaseUrlForProvider(
   )
     return null;
   if (normalized === "requesty") return "https://router.requesty.ai/v1";
+  if (normalized === "mistral") return "https://api.mistral.ai";
   return "https://openrouter.ai";
 }
 
