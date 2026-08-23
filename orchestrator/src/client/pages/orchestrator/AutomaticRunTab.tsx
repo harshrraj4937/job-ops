@@ -36,6 +36,7 @@ import { cn } from "@/lib/utils";
 import { AutomaticRankingPreferencesCard } from "./AutomaticRankingPreferencesCard";
 import { AutomaticRunFooter } from "./AutomaticRunFooter";
 import {
+  AutomaticPostedWithinCard,
   AutomaticRunAdvancedSettings,
   AutomaticRunSettingsCard,
 } from "./AutomaticRunSettingsCard";
@@ -879,6 +880,13 @@ export const AutomaticRunTab: React.FC<AutomaticRunTabProps> = ({
                   }
                 />
 
+                <AutomaticPostedWithinCard
+                  postedWithinDays={postedWithinDays}
+                  onPostedWithinDaysChange={(value) =>
+                    setValue("postedWithinDays", value, { shouldDirty: true })
+                  }
+                />
+
                 <AutomaticRunSettingsCard
                   values={values}
                   countryOptions={countryOptions}
@@ -942,7 +950,6 @@ export const AutomaticRunTab: React.FC<AutomaticRunTabProps> = ({
                 <AutomaticRunAdvancedSettings
                   searchScope={searchScope}
                   matchStrictness={matchStrictness}
-                  postedWithinDays={postedWithinDays}
                   advancedOpen={advancedOpen}
                   topNInput={topNInput}
                   minScoreInput={minScoreInput}
@@ -954,9 +961,6 @@ export const AutomaticRunTab: React.FC<AutomaticRunTabProps> = ({
                   }
                   onMatchStrictnessChange={(value) =>
                     setValue("matchStrictness", value, { shouldDirty: true })
-                  }
-                  onPostedWithinDaysChange={(value) =>
-                    setValue("postedWithinDays", value, { shouldDirty: true })
                   }
                   onAdvancedOpenChange={setAdvancedOpen}
                   onTopNInputChange={(value) => {

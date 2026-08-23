@@ -324,10 +324,43 @@ function RadioOptionGroup({
   );
 }
 
+interface AutomaticPostedWithinCardProps {
+  postedWithinDays: number | null;
+  onPostedWithinDaysChange: (value: number | null) => void;
+}
+
+export function AutomaticPostedWithinCard({
+  postedWithinDays,
+  onPostedWithinDaysChange,
+}: AutomaticPostedWithinCardProps) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base font-semibold">
+          Posted within
+        </CardTitle>
+        <CardDescription>
+          Search for jobs posted most recently, or leave it wide.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <AutomaticChoiceCardGroup
+          ariaLabel="Posted within"
+          value={postedWithinDaysToBucket(postedWithinDays)}
+          columns={4}
+          options={POSTED_WITHIN_OPTIONS}
+          onValueChange={(bucket: PostedWithinBucket) =>
+            onPostedWithinDaysChange(postedWithinBucketToDays(bucket))
+          }
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
 interface AutomaticRunAdvancedSettingsProps {
   searchScope: LocationSearchScope;
   matchStrictness: LocationMatchStrictness;
-  postedWithinDays: number | null;
   advancedOpen: boolean;
   topNInput: string;
   minScoreInput: string;
@@ -336,7 +369,6 @@ interface AutomaticRunAdvancedSettingsProps {
   maxRunBudget: number;
   onSearchScopeChange: (value: LocationSearchScope) => void;
   onMatchStrictnessChange: (value: LocationMatchStrictness) => void;
-  onPostedWithinDaysChange: (value: number | null) => void;
   onAdvancedOpenChange: (open: boolean) => void;
   onTopNInputChange: (value: string) => void;
   onMinScoreInputChange: (value: string) => void;
@@ -347,7 +379,6 @@ interface AutomaticRunAdvancedSettingsProps {
 export function AutomaticRunAdvancedSettings({
   searchScope,
   matchStrictness,
-  postedWithinDays,
   advancedOpen,
   topNInput,
   minScoreInput,
@@ -356,7 +387,6 @@ export function AutomaticRunAdvancedSettings({
   maxRunBudget,
   onSearchScopeChange,
   onMatchStrictnessChange,
-  onPostedWithinDaysChange,
   onAdvancedOpenChange,
   onTopNInputChange,
   onMinScoreInputChange,
@@ -380,21 +410,6 @@ export function AutomaticRunAdvancedSettings({
           </AccordionTrigger>
           <AccordionContent className="px-6 pb-6">
             <div className="flex flex-col gap-6">
-              <div className="flex flex-col gap-3">
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                  Posted within
-                </p>
-                <AutomaticChoiceCardGroup
-                  ariaLabel="Posted within"
-                  value={postedWithinDaysToBucket(postedWithinDays)}
-                  columns={4}
-                  options={POSTED_WITHIN_OPTIONS}
-                  onValueChange={(bucket: PostedWithinBucket) =>
-                    onPostedWithinDaysChange(postedWithinBucketToDays(bucket))
-                  }
-                />
-              </div>
-
               <div className="grid gap-4 md:grid-cols-2">
                 <RadioOptionGroup
                   label="Location scope"

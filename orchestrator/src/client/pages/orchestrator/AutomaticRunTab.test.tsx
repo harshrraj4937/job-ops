@@ -1050,7 +1050,6 @@ describe("AutomaticRunTab", () => {
     );
 
     openConfigureDetails();
-    fireEvent.click(screen.getByRole("button", { name: "Run settings" }));
 
     expect(screen.getByLabelText("3 months")).toBeChecked();
   });
@@ -1083,7 +1082,6 @@ describe("AutomaticRunTab", () => {
     );
 
     openConfigureDetails();
-    fireEvent.click(screen.getByRole("button", { name: "Run settings" }));
     fireEvent.click(screen.getByLabelText("7 days"));
     fireEvent.click(screen.getByRole("button", { name: "Run search" }));
 
