@@ -35,6 +35,19 @@ import {
 import { discoverWatchlistJobsForPipeline } from "./watchlist-jobs";
 
 const DISCOVERY_CONCURRENCY = 3;
+
+const POSTED_WITHIN_DAYS_TO_HOURS: Record<number, number> = {
+  1: 24,
+  7: 168,
+  30: 720,
+};
+
+function derivePostedWithinHours(
+  postedWithinDays: number | null | undefined,
+): number | null {
+  if (postedWithinDays == null) return null;
+  return POSTED_WITHIN_DAYS_TO_HOURS[postedWithinDays] ?? null;
+}
 const DISCOVERY_SOURCE_TIMEOUT_MS = 10 * 60 * 1000;
 
 type DiscoveryTaskResult = {
@@ -228,8 +241,11 @@ export async function discoverJobsStep(args: {
   const compatibleSources = sourcePlans
     .filter(({ plan }) => plan.canRun)
     .map(({ source }) => source);
-  const runSettings =
-    args.mergedConfig.runBudget !== undefined
+  const postedWithinHours = derivePostedWithinHours(
+    args.mergedConfig.postedWithinDays,
+  );
+  const runSettings = {
+    ...(args.mergedConfig.runBudget !== undefined
       ? Object.fromEntries(
           Object.entries(
             deriveExtractorLimits({
@@ -239,7 +255,11 @@ export async function discoverJobsStep(args: {
             }),
           ).map(([key, value]) => [key, String(value)]),
         )
-      : {};
+      : {}),
+    ...(postedWithinHours != null
+      ? { jobspyHoursOld: String(postedWithinHours) }
+      : {}),
+  };
   let existingJobUrlsPromise: Promise<string[]> | null = null;
   const getExistingJobUrls = (): Promise<string[]> => {
     if (!existingJobUrlsPromise) {

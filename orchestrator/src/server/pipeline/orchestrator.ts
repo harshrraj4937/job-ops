@@ -71,6 +71,7 @@ const DEFAULT_CONFIG: PipelineConfig = {
   enableScoring: true,
   enableImporting: true,
   enableAutoTailoring: true,
+  postedWithinDays: null,
 };
 
 function parseProjectIdsCsv(value: string | null | undefined): string[] {

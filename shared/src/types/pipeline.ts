@@ -103,6 +103,10 @@ export interface PipelineConfig {
   // sources. Non-empty = include only those source IDs that still belong
   // to the current user; unknown IDs are dropped server-side.
   watchlistSelectedSourceIds?: string[] | null;
+  // Search-time recency filter, JobSpy sources only (indeed/linkedin/glassdoor).
+  // 1 = today (24h), 7 = last 7 days (168h), 30 = last 30 days (720h),
+  // null/undefined = no cap (wide search, current default behavior).
+  postedWithinDays?: number | null;
 }
 
 export interface PipelineRunConfigSnapshot {
