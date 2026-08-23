@@ -257,7 +257,9 @@ Add to `extractors/jobspy/tests/manifest.test.ts`, inside the existing `describe
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `npm --workspace jobspy-extractor run test:run -- tests/manifest.test.ts` (if no dedicated workspace script exists, run: `cd extractors/jobspy && npx vitest run tests/manifest.test.ts`)
+Run (from repo root): `npm --workspace orchestrator run test:run -- ../extractors/jobspy/tests/manifest.test.ts`
+
+(`extractors/jobspy` has no `package.json` and no own vitest config — its tests run through `orchestrator/vite.config.ts`, which includes `../extractors/**/tests/**/*.test.ts` and provides the `@shared` alias these tests need.)
 Expected: FAIL — `runJobSpyMock` not called with `hoursOld` at all (property absent from the call, not merely `undefined`), so `objectContaining({ hoursOld: 168 })` fails.
 
 - [ ] **Step 3: Implement**
@@ -289,7 +291,7 @@ In `extractors/jobspy/manifest.ts`, in the `run(context)` function, find the `ru
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `cd extractors/jobspy && npx vitest run tests/manifest.test.ts`
+Run (from repo root): `npm --workspace orchestrator run test:run -- ../extractors/jobspy/tests/manifest.test.ts`
 Expected: PASS (all 4 tests, including the 2 pre-existing ones)
 
 - [ ] **Step 5: Commit**
