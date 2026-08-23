@@ -158,6 +158,7 @@ export async function runPipeline(config?: {
   runBudget?: number;
   searchTerms?: string[];
   scoringInstructions?: string;
+  postedWithinDays?: number | null;
   country?: string;
   cityLocations?: string[];
   proximity?: LocationProximity | null;

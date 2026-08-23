@@ -849,6 +849,38 @@ describe.sequential("Pipeline API routes", () => {
     expect(blockedNaukriBody.error.message).toContain("incompatible");
   });
 
+  it("accepts and forwards postedWithinDays on a manual pipeline run", async () => {
+    const { runPipeline } = await import("@server/pipeline/index");
+    const res = await fetch(`${baseUrl}/api/pipeline/run`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sources: ["gradcracker"],
+        postedWithinDays: 7,
+      }),
+    });
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.ok).toBe(true);
+    expect(runPipeline).toHaveBeenCalledWith(
+      expect.objectContaining({ postedWithinDays: 7 }),
+      expect.anything(),
+    );
+  });
+
+  it("rejects an out-of-range postedWithinDays value", async () => {
+    const res = await fetch(`${baseUrl}/api/pipeline/run`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sources: ["gradcracker"],
+        postedWithinDays: 15,
+      }),
+    });
+    expect(res.status).toBe(400);
+  });
+
   it("returns a standard quota error when hosted pipeline runs are exhausted", async () => {
     await stopServer({ server, closeDb, tempDir });
     ({ server, baseUrl, closeDb, tempDir } = await startServer({
