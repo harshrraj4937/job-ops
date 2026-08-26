@@ -191,6 +191,61 @@ describe("discoverJobsStep", () => {
     }
   });
 
+  it("flushes partial results instead of failing when the only source times out", async () => {
+    vi.useFakeTimers();
+    try {
+      const settingsRepo = await import("@server/repositories/settings");
+      const registryModule = await import("@server/extractors/registry");
+      const hungManifest = {
+        id: "jobspy",
+        displayName: "JobSpy",
+        providesSources: ["linkedin"],
+        run: vi.fn((context: ExtractorRuntimeContext) => {
+          context.onPartialResults?.([
+            {
+              source: "linkedin",
+              title: "Engineer",
+              employer: "ACME",
+              jobUrl: "https://example.com/job",
+              location: "London, United Kingdom",
+            } as any,
+          ]);
+          return new Promise<never>(() => {});
+        }),
+      };
+
+      vi.mocked(settingsRepo.getAllSettings).mockResolvedValue({
+        searchTerms: JSON.stringify(["engineer"]),
+        jobspyCountryIndeed: "united kingdom",
+      } as any);
+      vi.mocked(registryModule.getExtractorRegistry).mockResolvedValue({
+        manifests: new Map([["jobspy", hungManifest as any]]),
+        manifestBySource: new Map([["linkedin", hungManifest as any]]),
+        availableSources: ["linkedin"],
+      } as any);
+
+      const resultPromise = discoverJobsStep({
+        mergedConfig: {
+          ...baseConfig,
+          sources: ["linkedin"],
+        },
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.runOnlyPendingTimersAsync();
+
+      await expect(resultPromise).resolves.toMatchObject({
+        discoveredJobs: [expect.objectContaining({ title: "Engineer" })],
+        sourceErrors: [
+          expect.stringContaining(
+            "recovered 1 jobs found before timeout",
+          ),
+        ],
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("overrides persisted extractor limits with the normalized run budget", async () => {
     const settingsRepo = await import("@server/repositories/settings");
     const registryModule = await import("@server/extractors/registry");

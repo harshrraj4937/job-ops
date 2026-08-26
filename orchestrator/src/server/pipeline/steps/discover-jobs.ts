@@ -72,6 +72,7 @@ type DiscoverySourceTask = {
   termsTotal?: number;
   detail: string;
   run: () => Promise<DiscoveryTaskResult>;
+  getPartialJobs?: () => CreateJobInput[];
 };
 
 async function withDiscoverySourceTimeout<T>(
@@ -331,6 +332,8 @@ export async function discoverJobsStep(args: {
     const manifest = registry.manifests.get(manifestId);
     if (!manifest) continue;
 
+    let partialJobs: CreateJobInput[] = [];
+
     sourceTasks.push({
       source: manifest.id,
       termsTotal: grouped.termsTotal,
@@ -338,6 +341,7 @@ export async function discoverJobsStep(args: {
         grouped.sources.length > 1
           ? `${manifest.displayName}: ${grouped.sources.join(", ")}...`
           : grouped.detail,
+      getPartialJobs: () => partialJobs,
       run: async () => {
         const filteredSettings = Object.fromEntries(
           Object.entries({ ...settings, ...runSettings }).filter(
@@ -364,6 +368,9 @@ export async function discoverJobsStep(args: {
           ),
           getExistingJobUrls,
           shouldCancel,
+          onPartialResults: (jobs) => {
+            partialJobs = jobs;
+          },
           onProgress: (event) => {
             if (shouldCancel()) return;
             const role =
@@ -590,17 +597,22 @@ export async function discoverJobsStep(args: {
           try {
             return await sourceTask.run();
           } catch (error) {
+            const partialJobs = sourceTask.getPartialJobs?.() ?? [];
             logger.warn("Discovery source task failed", {
               sourceTask: sourceTask.source,
               error: sanitizeUnknown(error),
+              partialJobsRecovered: partialJobs.length,
             });
 
             return {
-              discoveredJobs: [],
+              discoveredJobs: partialJobs,
               sourceErrors: [
-                `${sourceTask.source}: ${error instanceof Error ? error.message : "unknown error"}`,
+                `${sourceTask.source}: ${error instanceof Error ? error.message : "unknown error"}` +
+                  (partialJobs.length > 0
+                    ? ` (recovered ${partialJobs.length} jobs found before timeout)`
+                    : ""),
               ],
-              fatal: true,
+              fatal: partialJobs.length === 0,
             };
           }
         },

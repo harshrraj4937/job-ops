@@ -168,6 +168,7 @@ export interface RunJobSpyOptions {
   linkedinFetchDescription?: boolean;
   isRemote?: boolean;
   onProgress?: (event: JobSpyProgressEvent) => void;
+  onPartialResults?: (jobs: CreateJobInput[]) => void;
 }
 
 export interface JobSpyResult {
@@ -380,6 +381,7 @@ export async function runJobSpy(
           seenJobUrls.add(job.jobUrl);
           jobs.push(job);
         }
+        options.onPartialResults?.(jobs.slice());
 
         try {
           await unlink(outputJson);

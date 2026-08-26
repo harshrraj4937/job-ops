@@ -96,6 +96,7 @@ export const manifest: ExtractorManifest = {
           detail: `JobSpy: completed ${event.termIndex}/${event.termTotal} (${event.searchTerm}) with ${event.jobsFoundTerm} jobs`,
         });
       },
+      onPartialResults: context.onPartialResults,
     });
 
     if (!result.success) {

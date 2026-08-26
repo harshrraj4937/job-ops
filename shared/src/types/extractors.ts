@@ -39,6 +39,7 @@ export interface ExtractorRuntimeContext {
   getExistingJobUrls?: () => Promise<string[]>;
   shouldCancel?: () => boolean;
   onProgress?: (event: ExtractorProgressEvent) => void;
+  onPartialResults?: (jobs: CreateJobInput[]) => void;
 }
 
 export interface ExtractorRunResult {
