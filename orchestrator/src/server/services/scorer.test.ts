@@ -1140,9 +1140,26 @@ describe("salary penalty", () => {
         rxresumeBaseResumeId: "base-resume-123",
       } as any);
 
-      await expect(
-        scoreJobSuitability(createJob({ id: "job-n8n" }), {}),
-      ).rejects.toThrow(/not yet implemented/i);
+      // n8n-scoring.ts's triggerN8nScoring does a real webhook POST via
+      // fetch; mock it to fail so the assertion stays deterministic and
+      // doesn't depend on network access or wait on a callback that will
+      // never arrive in this test.
+      const originalFetch = global.fetch;
+      global.fetch = vi.fn().mockRejectedValue(new Error("network down"));
+
+      try {
+        await expect(
+          scoreJobSuitability(createJob({ id: "job-n8n" }), {}),
+        ).rejects.toThrow(/failed to trigger n8n scoring/i);
+
+        // Confirms the n8n path was actually taken (webhook was called).
+        expect(global.fetch).toHaveBeenCalledWith(
+          "https://n8n.example.com/webhook/score",
+          expect.objectContaining({ method: "POST" }),
+        );
+      } finally {
+        global.fetch = originalFetch;
+      }
 
       // The in-process path must not be touched at all when n8n is selected.
       expect(resolveLlmModelMock).not.toHaveBeenCalled();

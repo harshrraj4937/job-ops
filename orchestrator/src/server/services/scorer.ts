@@ -14,6 +14,7 @@ import {
 import type { JsonSchemaDefinition, LlmResponse } from "./llm/types";
 import { stripMarkdownCodeFences } from "./llm/utils/json";
 import { createConfiguredLlmService, resolveLlmModel } from "./modelSelection";
+import { triggerN8nScoring } from "./n8n-scoring";
 import { renderPromptTemplate } from "./prompt-templates";
 import { getEffectiveSettings } from "./settings";
 
@@ -272,24 +273,6 @@ async function scoreViaInProcess(
   });
 
   return result;
-}
-
-/**
- * Trigger scoring via the n8n webhook path.
- *
- * TODO(Task 3): replace this stub with `import { triggerN8nScoring } from "./n8n-scoring";`
- * once that module lands — it will implement the real webhook call/timeout handling.
- */
-async function triggerN8nScoring(
-  _job: Job,
-  _sanitizedProfile: Record<string, unknown>,
-  _opts: {
-    scoringInstructions: string;
-    webhookUrl: string;
-    timeoutMs: number;
-  },
-): Promise<RawScoringResult> {
-  throw new Error("n8n scoring not yet implemented (Task 3)");
 }
 
 /**
