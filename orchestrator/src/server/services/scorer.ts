@@ -11,7 +11,7 @@ import {
   PATCHABLE_JOB_FIELDS,
   validateAndApplyJobPatches,
 } from "./job-fact-patches";
-import type { JsonSchemaDefinition } from "./llm/types";
+import type { JsonSchemaDefinition, LlmResponse } from "./llm/types";
 import { stripMarkdownCodeFences } from "./llm/utils/json";
 import { createConfiguredLlmService, resolveLlmModel } from "./modelSelection";
 import { renderPromptTemplate } from "./prompt-templates";
@@ -34,6 +34,15 @@ interface SuitabilityResult {
 type ScoringPreferences = {
   instructions: string;
   promptTemplate: string;
+};
+
+/** Raw scoring result shape shared by every scoring provider (in-process LLM or n8n). */
+type RawScoringResult = {
+  score: number;
+  reason: string;
+  jobBrief?: JobBrief;
+  jobPatches?: JobFactPatch[];
+  jobWarnings?: string[];
 };
 
 type ProfileRecord = Record<string, unknown>;
@@ -242,6 +251,48 @@ function applySalaryPenalty(
 }
 
 /**
+ * Call the in-process LLM to score a job. Pure extraction of the original
+ * `scoreJobSuitability` LLM-acquisition step — behavior-preserving, no logic change.
+ */
+async function scoreViaInProcess(
+  job: Job,
+  profile: Record<string, unknown>,
+  preferences: ScoringPreferences,
+  model: string,
+): Promise<LlmResponse<RawScoringResult>> {
+  const prompt = buildScoringPrompt(job, profile, preferences);
+
+  const llm = await createConfiguredLlmService("scoring");
+  const result = await llm.callJson<RawScoringResult>({
+    model,
+    messages: [{ role: "user", content: prompt }],
+    jsonSchema: SCORING_SCHEMA,
+    maxRetries: 2,
+    jobId: job.id,
+  });
+
+  return result;
+}
+
+/**
+ * Trigger scoring via the n8n webhook path.
+ *
+ * TODO(Task 3): replace this stub with `import { triggerN8nScoring } from "./n8n-scoring";`
+ * once that module lands — it will implement the real webhook call/timeout handling.
+ */
+async function triggerN8nScoring(
+  job: Job,
+  sanitizedProfile: Record<string, unknown>,
+  opts: {
+    scoringInstructions: string;
+    webhookUrl: string;
+    timeoutMs: number;
+  },
+): Promise<RawScoringResult> {
+  throw new Error("n8n scoring not yet implemented (Task 3)");
+}
+
+/**
  * Score a job's suitability based on profile and job description.
  * Includes retry logic for when AI returns garbage responses.
  */
@@ -250,47 +301,47 @@ export async function scoreJobSuitability(
   profile: Record<string, unknown>,
   options: { scoringInstructions?: string } = {},
 ): Promise<SuitabilityResult> {
-  const [model, settings] = await Promise.all([
-    resolveLlmModel("scoring"),
-    getEffectiveSettings(),
-  ]);
+  const settings = await getEffectiveSettings();
   const scoringInstructions = Object.hasOwn(options, "scoringInstructions")
     ? (options.scoringInstructions ?? "")
     : (settings.scoringInstructions?.value ?? "");
 
-  const prompt = buildScoringPrompt(job, sanitizeProfileForPrompt(profile), {
-    instructions: scoringInstructions,
-    promptTemplate:
-      settings.scoringPromptTemplate?.value ??
-      getDefaultPromptTemplate("scoringPromptTemplate"),
-  });
+  let rawResult: RawScoringResult;
 
-  const llm = await createConfiguredLlmService("scoring");
-  const result = await llm.callJson<{
-    score: number;
-    reason: string;
-    jobBrief?: JobBrief;
-    jobPatches?: JobFactPatch[];
-    jobWarnings?: string[];
-  }>({
-    model,
-    messages: [{ role: "user", content: prompt }],
-    jsonSchema: SCORING_SCHEMA,
-    maxRetries: 2,
-    jobId: job.id,
-  });
-
-  if (!result.success) {
-    logger.warn("Scoring failed — pausing pipeline", {
-      jobId: job.id,
-      error: result.error,
+  if (settings.scoringProvider?.value === "n8n") {
+    rawResult = await triggerN8nScoring(job, sanitizeProfileForPrompt(profile), {
+      scoringInstructions,
+      webhookUrl: settings.n8nScoringWebhookUrl?.value ?? "",
+      timeoutMs: settings.n8nScoringTimeoutMs?.value ?? 120000,
     });
-    throw new LlmNotConfiguredError(
-      `AI scoring failed: ${result.error}. Check your LLM configuration in Settings → Integrations, then resume scoring.`,
+  } else {
+    const model = await resolveLlmModel("scoring");
+    const result = await scoreViaInProcess(
+      job,
+      sanitizeProfileForPrompt(profile),
+      {
+        instructions: scoringInstructions,
+        promptTemplate:
+          settings.scoringPromptTemplate?.value ??
+          getDefaultPromptTemplate("scoringPromptTemplate"),
+      },
+      model,
     );
+
+    if (!result.success) {
+      logger.warn("Scoring failed — pausing pipeline", {
+        jobId: job.id,
+        error: result.error,
+      });
+      throw new LlmNotConfiguredError(
+        `AI scoring failed: ${result.error}. Check your LLM configuration in Settings → Integrations, then resume scoring.`,
+      );
+    }
+
+    rawResult = result.data;
   }
 
-  const { score, reason } = result.data;
+  const { score, reason } = rawResult;
 
   // Validate we got a reasonable response
   if (typeof score !== "number" || Number.isNaN(score)) {
@@ -304,10 +355,7 @@ export async function scoreJobSuitability(
 
   const clampedScore = Math.min(100, Math.max(0, Math.round(score)));
   const clampedReason = reason || "No explanation provided";
-  const patchResult = validateAndApplyJobPatches(
-    job,
-    result.data.jobPatches ?? [],
-  );
+  const patchResult = validateAndApplyJobPatches(job, rawResult.jobPatches ?? []);
 
   if (patchResult.accepted.length > 0 || patchResult.rejected.length > 0) {
     logger.info("Reviewed AI job fact patches", {
@@ -316,10 +364,10 @@ export async function scoreJobSuitability(
       rejected: patchResult.rejected,
     });
   }
-  if (result.data.jobWarnings?.length) {
+  if (rawResult.jobWarnings?.length) {
     logger.warn("AI job fact review warnings", {
       jobId: job.id,
-      warnings: result.data.jobWarnings,
+      warnings: rawResult.jobWarnings,
     });
   }
 
@@ -338,8 +386,8 @@ export async function scoreJobSuitability(
     score: penaltyResult.score,
     reason: penaltyResult.reason,
     jobBrief:
-      job.jobDescription?.trim() && result.data.jobBrief
-        ? JSON.stringify(result.data.jobBrief)
+      job.jobDescription?.trim() && rawResult.jobBrief
+        ? JSON.stringify(rawResult.jobBrief)
         : null,
     jobUpdates: patchResult.updates,
   };
@@ -445,20 +493,26 @@ export function parseJsonFromContent(
   throw new Error("Unable to parse JSON from model response");
 }
 
-function buildScoringPrompt(
-  job: Job,
-  profile: Record<string, unknown>,
-  preferences: ScoringPreferences,
-): string {
+export function buildScoringJobPayload(job: Job): Record<string, unknown> {
   const jobDescription = stripHtmlTags(job.jobDescription ?? "") || null;
-  const jobJson = JSON.stringify({
+  return {
     ...Object.fromEntries(
       Object.entries(job).filter(
         ([key]) => !NON_SOURCE_JOB_FIELDS.has(key as keyof Job),
       ),
     ),
     jobDescription,
-  });
+  };
+}
+
+function buildScoringPrompt(
+  job: Job,
+  profile: Record<string, unknown>,
+  preferences: ScoringPreferences,
+): string {
+  const jobPayload = buildScoringJobPayload(job);
+  const jobDescription = jobPayload.jobDescription as string | null;
+  const jobJson = JSON.stringify(jobPayload);
 
   return `${renderPromptTemplate(preferences.promptTemplate, {
     profileJson: JSON.stringify(profile),
@@ -475,7 +529,7 @@ function buildScoringPrompt(
   })}\n\nJOB DATA (JSON):\n${jobJson}\n\n${SCORING_OUTPUT_INSTRUCTIONS}`;
 }
 
-function sanitizeProfileForPrompt(
+export function sanitizeProfileForPrompt(
   profile: Record<string, unknown>,
 ): Record<string, unknown> {
   return {

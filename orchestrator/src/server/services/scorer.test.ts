@@ -36,7 +36,11 @@ vi.mock("./modelSelection", async (importOriginal) => {
   };
 });
 
-import { parseJsonFromContent } from "./scorer";
+import {
+  buildScoringJobPayload,
+  parseJsonFromContent,
+  sanitizeProfileForPrompt,
+} from "./scorer";
 
 describe("parseJsonFromContent", () => {
   describe("valid JSON inputs", () => {
@@ -1062,5 +1066,203 @@ describe("salary penalty", () => {
         LlmNotConfiguredError,
       );
     });
+  });
+
+  describe("scoringProvider branching", () => {
+    it("uses the in-process LLM path when scoringProvider is in_process", async () => {
+      const { scoreJobSuitability } = await import("./scorer");
+      getEffectiveSettingsMock.mockResolvedValue({
+        penalizeMissingSalary: { value: false, default: false, override: null },
+        missingSalaryPenalty: { value: 10, default: 10, override: null },
+        scoringProvider: {
+          value: "in_process",
+          default: "in_process",
+          override: null,
+        },
+        rxresumeBaseResumeId: "base-resume-123",
+      } as any);
+      callJsonMock.mockResolvedValue({
+        success: true,
+        data: { score: 80, reason: "Good match" },
+      });
+
+      const result = await scoreJobSuitability(
+        createJob({ id: "job-in-process" }),
+        {},
+      );
+
+      expect(result.score).toBe(80);
+      expect(resolveLlmModelMock).toHaveBeenCalledWith("scoring");
+      expect(callJsonMock).toHaveBeenCalled();
+    });
+
+    it("defaults to the in-process LLM path when scoringProvider is unset", async () => {
+      const { scoreJobSuitability } = await import("./scorer");
+      getEffectiveSettingsMock.mockResolvedValue({
+        penalizeMissingSalary: { value: false, default: false, override: null },
+        missingSalaryPenalty: { value: 10, default: 10, override: null },
+        rxresumeBaseResumeId: "base-resume-123",
+      } as any);
+      callJsonMock.mockResolvedValue({
+        success: true,
+        data: { score: 80, reason: "Good match" },
+      });
+
+      const result = await scoreJobSuitability(
+        createJob({ id: "job-default-provider" }),
+        {},
+      );
+
+      expect(result.score).toBe(80);
+      expect(resolveLlmModelMock).toHaveBeenCalledWith("scoring");
+    });
+
+    it("routes to the n8n path instead of the in-process LLM when scoringProvider is n8n", async () => {
+      const { scoreJobSuitability } = await import("./scorer");
+      getEffectiveSettingsMock.mockResolvedValue({
+        penalizeMissingSalary: { value: false, default: false, override: null },
+        missingSalaryPenalty: { value: 10, default: 10, override: null },
+        scoringProvider: { value: "n8n", default: "in_process", override: "n8n" },
+        n8nScoringWebhookUrl: {
+          value: "https://n8n.example.com/webhook/score",
+          default: "",
+          override: "https://n8n.example.com/webhook/score",
+        },
+        n8nScoringTimeoutMs: {
+          value: 120000,
+          default: 120000,
+          override: null,
+        },
+        rxresumeBaseResumeId: "base-resume-123",
+      } as any);
+
+      await expect(
+        scoreJobSuitability(createJob({ id: "job-n8n" }), {}),
+      ).rejects.toThrow(/not yet implemented/i);
+
+      // The in-process path must not be touched at all when n8n is selected.
+      expect(resolveLlmModelMock).not.toHaveBeenCalled();
+      expect(callJsonMock).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe("buildScoringJobPayload", () => {
+  it("excludes generated/private job fields and strips HTML from the description", () => {
+    const job = createJob({
+      id: "job-payload-1",
+      jobDescription: "<p>Build <strong>TypeScript</strong> services.</p>",
+      suitabilityScore: 90,
+      suitabilityReason: "Strong fit",
+      jobBrief: '{"stale":true}',
+      tailoredSummary: "Private tailored summary",
+      tailoredHeadline: "Private headline",
+      pdfPath: "/private/resume.pdf",
+      status: "processing",
+    });
+
+    const payload = buildScoringJobPayload(job);
+
+    expect(payload.jobDescription).toBe("Build TypeScript services.");
+    expect(payload).not.toHaveProperty("id");
+    expect(payload).not.toHaveProperty("status");
+    expect(payload).not.toHaveProperty("suitabilityScore");
+    expect(payload).not.toHaveProperty("suitabilityReason");
+    expect(payload).not.toHaveProperty("jobBrief");
+    expect(payload).not.toHaveProperty("tailoredSummary");
+    expect(payload).not.toHaveProperty("tailoredHeadline");
+    expect(payload).not.toHaveProperty("pdfPath");
+  });
+
+  it("keeps source job fields such as title, employer, and salary details", () => {
+    const job = createJob({
+      id: "job-payload-2",
+      title: "Backend Engineer",
+      employer: "Acme Labs",
+      salaryMinAmount: 80_000,
+      companyIndustry: "Fintech",
+    });
+
+    const payload = buildScoringJobPayload(job);
+
+    expect(payload).toMatchObject({
+      title: "Backend Engineer",
+      employer: "Acme Labs",
+      salaryMinAmount: 80_000,
+      companyIndustry: "Fintech",
+    });
+  });
+
+  it("returns a null jobDescription when the job has no description", () => {
+    const job = createJob({ id: "job-payload-3", jobDescription: null });
+
+    const payload = buildScoringJobPayload(job);
+
+    expect(payload.jobDescription).toBeNull();
+  });
+
+  it("returns a null jobDescription when the description is only whitespace/HTML", () => {
+    const job = createJob({
+      id: "job-payload-4",
+      jobDescription: "<p>   </p>",
+    });
+
+    const payload = buildScoringJobPayload(job);
+
+    expect(payload.jobDescription).toBeNull();
+  });
+});
+
+describe("sanitizeProfileForPrompt", () => {
+  it("returns empty sections for an empty profile", () => {
+    const result = sanitizeProfileForPrompt({});
+
+    expect(result).toEqual({
+      basics: {},
+      skills: [],
+      experience: [],
+      projects: [],
+      education: [],
+      languages: [],
+      awards: [],
+      certifications: [],
+      publications: [],
+      volunteer: [],
+      interests: [],
+    });
+  });
+
+  it("keeps only the allow-listed basics fields", () => {
+    const result = sanitizeProfileForPrompt({
+      basics: {
+        label: "Software Engineer",
+        headline: "Full-stack",
+        summary: "Builds things.",
+        location: "Sheffield",
+        email: "private@example.com",
+        phone: "+44 7000 000000",
+      },
+    });
+
+    expect(result.basics).toEqual({
+      label: "Software Engineer",
+      headline: "Full-stack",
+      summary: "Builds things.",
+      location: "Sheffield",
+    });
+  });
+
+  it("drops hidden and invisible items from top-level sections", () => {
+    const result = sanitizeProfileForPrompt({
+      skills: [
+        { name: "Frontend", keywords: ["React"], visible: true },
+        { name: "Hidden Skill", keywords: ["Secret"], hidden: true },
+        { name: "Invisible Skill", keywords: ["Secret2"], visible: false },
+      ],
+    });
+
+    expect(result.skills).toEqual([
+      { name: "Frontend", keywords: ["React"] },
+    ]);
   });
 });
