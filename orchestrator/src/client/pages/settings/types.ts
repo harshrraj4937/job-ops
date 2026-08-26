@@ -62,6 +62,9 @@ export type ScoringValues = {
   missingSalaryPenalty: EffectiveDefault<number>;
   autoSkipScoreThreshold: EffectiveDefault<number | null>;
   blockedCompanyKeywords: EffectiveDefault<string[]>;
+  scoringProvider: EffectiveDefault<"in_process" | "n8n">;
+  n8nScoringWebhookUrl: EffectiveDefault<string>;
+  n8nScoringTimeoutMs: EffectiveDefault<number>;
 };
 
 export type PromptTemplatesValues = {

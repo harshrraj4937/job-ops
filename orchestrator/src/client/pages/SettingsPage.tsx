@@ -107,6 +107,9 @@ const DEFAULT_FORM_VALUES: UpdateSettingsInput = {
   missingSalaryPenalty: null,
   autoSkipScoreThreshold: null,
   blockedCompanyKeywords: [],
+  scoringProvider: null,
+  n8nScoringWebhookUrl: "",
+  n8nScoringTimeoutMs: null,
   ghostwriterSystemPromptTemplate: "",
   tailoringPromptTemplate: "",
   scoringPromptTemplate: "",
@@ -319,6 +322,9 @@ const SECTION_FIELD_MAP: Record<
     "missingSalaryPenalty",
     "autoSkipScoreThreshold",
     "blockedCompanyKeywords",
+    "scoringProvider",
+    "n8nScoringWebhookUrl",
+    "n8nScoringTimeoutMs",
   ],
   "reactive-resume": [
     "pdfRenderer",
@@ -438,6 +444,9 @@ const NULL_SETTINGS_PAYLOAD: UpdateSettingsInput = {
   missingSalaryPenalty: null,
   autoSkipScoreThreshold: null,
   blockedCompanyKeywords: null,
+  scoringProvider: null,
+  n8nScoringWebhookUrl: null,
+  n8nScoringTimeoutMs: null,
   ghostwriterSystemPromptTemplate: null,
   tailoringPromptTemplate: null,
   scoringPromptTemplate: null,
@@ -506,6 +515,9 @@ const mapSettingsToForm = (data: AppSettings): UpdateSettingsInput => ({
   missingSalaryPenalty: data.missingSalaryPenalty.override,
   autoSkipScoreThreshold: data.autoSkipScoreThreshold.override,
   blockedCompanyKeywords: data.blockedCompanyKeywords.override ?? [],
+  scoringProvider: data.scoringProvider.override ?? null,
+  n8nScoringWebhookUrl: data.n8nScoringWebhookUrl.override ?? "",
+  n8nScoringTimeoutMs: data.n8nScoringTimeoutMs.override,
   ghostwriterSystemPromptTemplate:
     data.ghostwriterSystemPromptTemplate.value ?? "",
   tailoringPromptTemplate: data.tailoringPromptTemplate.value ?? "",
@@ -742,6 +754,18 @@ const getDerivedSettings = (settings: AppSettings | null) => {
       blockedCompanyKeywords: {
         effective: settings?.blockedCompanyKeywords?.value ?? [],
         default: settings?.blockedCompanyKeywords?.default ?? [],
+      },
+      scoringProvider: {
+        effective: settings?.scoringProvider?.value ?? "in_process",
+        default: settings?.scoringProvider?.default ?? "in_process",
+      },
+      n8nScoringWebhookUrl: {
+        effective: settings?.n8nScoringWebhookUrl?.value ?? "",
+        default: settings?.n8nScoringWebhookUrl?.default ?? "",
+      },
+      n8nScoringTimeoutMs: {
+        effective: settings?.n8nScoringTimeoutMs?.value ?? 120000,
+        default: settings?.n8nScoringTimeoutMs?.default ?? 120000,
       },
     },
     promptTemplates: {
@@ -1247,6 +1271,12 @@ export const SettingsPage: React.FC = () => {
             ? null
             : normalized;
         })(),
+        scoringProvider: data.scoringProvider ?? null,
+        n8nScoringWebhookUrl: normalizeString(data.n8nScoringWebhookUrl),
+        n8nScoringTimeoutMs: nullIfSame(
+          data.n8nScoringTimeoutMs,
+          scoring.n8nScoringTimeoutMs.default,
+        ),
         ghostwriterSystemPromptTemplate: nullIfSame(
           normalizeString(data.ghostwriterSystemPromptTemplate),
           promptTemplates.ghostwriterSystemPromptTemplate.default,

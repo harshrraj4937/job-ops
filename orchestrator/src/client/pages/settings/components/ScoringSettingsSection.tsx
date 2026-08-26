@@ -7,6 +7,13 @@ import type React from "react";
 import { useState } from "react";
 import { Controller, useFormContext } from "react-hook-form";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 
 type ScoringSettingsSectionProps = {
@@ -14,6 +21,11 @@ type ScoringSettingsSectionProps = {
   isLoading: boolean;
   isSaving: boolean;
   layoutMode?: "accordion" | "panel";
+};
+
+const SCORING_PROVIDER_LABELS: Record<"in_process" | "n8n", string> = {
+  in_process: "In-process (built-in LLM)",
+  n8n: "n8n webhook",
 };
 
 function parseTokenizedKeywordInput(input: string): string[] {
@@ -34,6 +46,9 @@ export const ScoringSettingsSection: React.FC<ScoringSettingsSectionProps> = ({
     missingSalaryPenalty,
     autoSkipScoreThreshold,
     blockedCompanyKeywords,
+    scoringProvider,
+    n8nScoringWebhookUrl,
+    n8nScoringTimeoutMs,
   } = values;
   const { control, watch, setValue } = useFormContext<UpdateSettingsInput>();
   const [blockedCompanyKeywordDraft, setBlockedCompanyKeywordDraft] =
@@ -47,6 +62,10 @@ export const ScoringSettingsSection: React.FC<ScoringSettingsSectionProps> = ({
   const currentAutoSkipThreshold = watch("autoSkipScoreThreshold");
   const blockedCompanyKeywordValues =
     watch("blockedCompanyKeywords") ?? blockedCompanyKeywords.default;
+
+  // Watch scoring provider to conditionally show/hide the n8n webhook fields
+  const currentScoringProvider =
+    watch("scoringProvider") ?? scoringProvider.default;
 
   return (
     <SettingsSectionFrame
@@ -196,6 +215,107 @@ export const ScoringSettingsSection: React.FC<ScoringSettingsSectionProps> = ({
               : "None"}
           </div>
         </div>
+
+        <Separator />
+
+        {/* Scoring provider selection */}
+        <div className="space-y-2">
+          <label
+            htmlFor="scoringProvider"
+            className="text-sm font-medium leading-none"
+          >
+            Scoring Provider
+          </label>
+          <Controller
+            name="scoringProvider"
+            control={control}
+            render={({ field }) => (
+              <Select
+                value={field.value ?? scoringProvider.default}
+                onValueChange={(value) =>
+                  field.onChange(value as "in_process" | "n8n")
+                }
+                disabled={isLoading || isSaving}
+              >
+                <SelectTrigger
+                  id="scoringProvider"
+                  aria-label="Scoring Provider"
+                >
+                  <SelectValue placeholder="Select scoring provider" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="in_process">
+                    {SCORING_PROVIDER_LABELS.in_process}
+                  </SelectItem>
+                  <SelectItem value="n8n">
+                    {SCORING_PROVIDER_LABELS.n8n}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            )}
+          />
+          <p className="text-xs text-muted-foreground">
+            Choose whether jobs are scored by the built-in LLM pipeline or
+            delegated to an external n8n workflow via webhook.
+          </p>
+          <div className="break-words font-mono text-xs text-muted-foreground">
+            Effective: {SCORING_PROVIDER_LABELS[scoringProvider.effective]} |
+            Default: {SCORING_PROVIDER_LABELS[scoringProvider.default]}
+          </div>
+        </div>
+
+        {currentScoringProvider === "n8n" && (
+          <div className="space-y-4 pl-7">
+            <Controller
+              name="n8nScoringWebhookUrl"
+              control={control}
+              render={({ field }) => (
+                <SettingsInput
+                  label="n8n Webhook URL"
+                  inputProps={{
+                    ...field,
+                    value: field.value ?? "",
+                    onChange: (event) => field.onChange(event.target.value),
+                  }}
+                  placeholder={n8nScoringWebhookUrl.default || "https://..."}
+                  disabled={isLoading || isSaving}
+                  helper={`Jobs are scored by POSTing to this URL instead of the in-process LLM. Default: ${n8nScoringWebhookUrl.default || "—"}.`}
+                  current={`Effective: ${n8nScoringWebhookUrl.effective || "—"} | Default: ${n8nScoringWebhookUrl.default || "—"}`}
+                />
+              )}
+            />
+
+            <Controller
+              name="n8nScoringTimeoutMs"
+              control={control}
+              render={({ field }) => (
+                <SettingsInput
+                  label="n8n Scoring Timeout (ms)"
+                  type="number"
+                  inputProps={{
+                    ...field,
+                    inputMode: "numeric",
+                    min: 5000,
+                    max: 600000,
+                    step: 1000,
+                    value: field.value ?? n8nScoringTimeoutMs.default,
+                    onChange: (event) => {
+                      const value = parseInt(event.target.value, 10);
+                      if (Number.isNaN(value)) {
+                        field.onChange(null);
+                      } else {
+                        field.onChange(Math.min(600000, Math.max(5000, value)));
+                      }
+                    },
+                  }}
+                  disabled={isLoading || isSaving}
+                  helper={`Maximum time to wait for the n8n scoring webhook to respond, in milliseconds (5000-600000). Default: ${n8nScoringTimeoutMs.default}.`}
+                  current={`Effective: ${n8nScoringTimeoutMs.effective} | Default: ${n8nScoringTimeoutMs.default}`}
+                />
+              )}
+            />
+          </div>
+        )}
 
         <Separator />
 
