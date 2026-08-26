@@ -237,6 +237,21 @@ export const createAppSettings = (
     default: getDefaultPromptTemplate("scoringPromptTemplate"),
     override: null,
   },
+  scoringProvider: {
+    value: "in_process",
+    default: "in_process",
+    override: null,
+  },
+  n8nScoringWebhookUrl: {
+    value: "",
+    default: "",
+    override: null,
+  },
+  n8nScoringTimeoutMs: {
+    value: 120000,
+    default: 120000,
+    override: null,
+  },
   searchCities: {
     value: "",
     default: "",

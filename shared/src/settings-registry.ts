@@ -622,6 +622,38 @@ export const settingsRegistry = {
     serialize: (value: string | null | undefined): string | null =>
       value ?? null,
   },
+  scoringProvider: {
+    kind: "typed" as const,
+    schema: z.enum(["in_process", "n8n"]),
+    default: (): "in_process" | "n8n" => "in_process",
+    parse: (raw: string | undefined): "in_process" | "n8n" =>
+      raw === "n8n" ? "n8n" : "in_process",
+    serialize: (value: "in_process" | "n8n" | null | undefined): string | null =>
+      value ?? null,
+  },
+  n8nScoringWebhookUrl: {
+    kind: "typed" as const,
+    schema: z.string().trim().max(2000),
+    default: (): string =>
+      typeof process !== "undefined"
+        ? process.env.N8N_SCORING_WEBHOOK_URL || ""
+        : "",
+    parse: parseNonEmptyStringOrNull,
+    serialize: (value: string | null | undefined): string | null =>
+      value ?? null,
+  },
+  n8nScoringTimeoutMs: {
+    kind: "typed" as const,
+    schema: z.number().int().min(5000).max(600000),
+    default: (): number => 120000,
+    parse: (raw: string | undefined): number => {
+      if (!raw) return 120000;
+      const parsed = parseInt(raw, 10);
+      return Number.isNaN(parsed) ? 120000 : Math.min(600000, Math.max(5000, parsed));
+    },
+    serialize: (value: number | null | undefined): string | null =>
+      value === null || value === undefined ? null : String(value),
+  },
   searchCities: {
     kind: "typed" as const,
     schema: z.string().trim().max(3000),

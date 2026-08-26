@@ -467,4 +467,117 @@ describe("settingsRegistry helpers", () => {
       ).toBe(JSON.stringify({ tailoring: { model: "gpt-5.4-mini" } }));
     });
   });
+
+  describe("scoring provider settings", () => {
+    it("defaults scoringProvider to 'in_process'", () => {
+      expect(settingsRegistry.scoringProvider.default()).toBe("in_process");
+    });
+
+    it("parses 'n8n' as 'n8n'", () => {
+      expect(settingsRegistry.scoringProvider.parse("n8n")).toBe("n8n");
+    });
+
+    it("parses any other value as 'in_process'", () => {
+      expect(settingsRegistry.scoringProvider.parse("in_process")).toBe(
+        "in_process",
+      );
+      expect(settingsRegistry.scoringProvider.parse("invalid")).toBe(
+        "in_process",
+      );
+      expect(settingsRegistry.scoringProvider.parse("")).toBe("in_process");
+      expect(settingsRegistry.scoringProvider.parse(undefined)).toBe(
+        "in_process",
+      );
+    });
+
+    it("serializes scoringProvider correctly", () => {
+      expect(settingsRegistry.scoringProvider.serialize("n8n")).toBe("n8n");
+      expect(settingsRegistry.scoringProvider.serialize("in_process")).toBe(
+        "in_process",
+      );
+      expect(settingsRegistry.scoringProvider.serialize(null)).toBeNull();
+      expect(settingsRegistry.scoringProvider.serialize(undefined)).toBeNull();
+    });
+
+    it("defaults n8nScoringWebhookUrl to empty string when no env", () => {
+      const previousEnv = process.env.N8N_SCORING_WEBHOOK_URL;
+
+      delete process.env.N8N_SCORING_WEBHOOK_URL;
+
+      try {
+        expect(settingsRegistry.n8nScoringWebhookUrl.default()).toBe("");
+      } finally {
+        if (previousEnv === undefined) {
+          delete process.env.N8N_SCORING_WEBHOOK_URL;
+        } else {
+          process.env.N8N_SCORING_WEBHOOK_URL = previousEnv;
+        }
+      }
+    });
+
+    it("uses N8N_SCORING_WEBHOOK_URL env when set", () => {
+      const previousEnv = process.env.N8N_SCORING_WEBHOOK_URL;
+
+      process.env.N8N_SCORING_WEBHOOK_URL = "https://n8n.example.com/webhook";
+
+      try {
+        expect(settingsRegistry.n8nScoringWebhookUrl.default()).toBe(
+          "https://n8n.example.com/webhook",
+        );
+      } finally {
+        if (previousEnv === undefined) {
+          delete process.env.N8N_SCORING_WEBHOOK_URL;
+        } else {
+          process.env.N8N_SCORING_WEBHOOK_URL = previousEnv;
+        }
+      }
+    });
+
+    it("parses n8nScoringWebhookUrl with parseNonEmptyStringOrNull", () => {
+      expect(settingsRegistry.n8nScoringWebhookUrl.parse("")).toBeNull();
+      expect(settingsRegistry.n8nScoringWebhookUrl.parse(undefined)).toBeNull();
+      expect(
+        settingsRegistry.n8nScoringWebhookUrl.parse(
+          "https://n8n.example.com/webhook",
+        ),
+      ).toBe("https://n8n.example.com/webhook");
+    });
+
+    it("serializes n8nScoringWebhookUrl correctly", () => {
+      expect(
+        settingsRegistry.n8nScoringWebhookUrl.serialize(
+          "https://n8n.example.com/webhook",
+        ),
+      ).toBe("https://n8n.example.com/webhook");
+      expect(settingsRegistry.n8nScoringWebhookUrl.serialize(null)).toBeNull();
+      expect(settingsRegistry.n8nScoringWebhookUrl.serialize(undefined)).toBeNull();
+    });
+
+    it("defaults n8nScoringTimeoutMs to 120000", () => {
+      expect(settingsRegistry.n8nScoringTimeoutMs.default()).toBe(120000);
+    });
+
+    it("parses n8nScoringTimeoutMs with clamping", () => {
+      expect(settingsRegistry.n8nScoringTimeoutMs.parse("120000")).toBe(120000);
+      expect(settingsRegistry.n8nScoringTimeoutMs.parse("5000")).toBe(5000);
+      expect(settingsRegistry.n8nScoringTimeoutMs.parse("600000")).toBe(600000);
+      // Clamp to max
+      expect(settingsRegistry.n8nScoringTimeoutMs.parse("700000")).toBe(600000);
+      // Clamp to min
+      expect(settingsRegistry.n8nScoringTimeoutMs.parse("1000")).toBe(5000);
+      // Return default for invalid
+      expect(settingsRegistry.n8nScoringTimeoutMs.parse("invalid")).toBe(120000);
+      expect(settingsRegistry.n8nScoringTimeoutMs.parse("")).toBe(120000);
+      expect(settingsRegistry.n8nScoringTimeoutMs.parse(undefined)).toBe(120000);
+    });
+
+    it("serializes n8nScoringTimeoutMs correctly", () => {
+      expect(settingsRegistry.n8nScoringTimeoutMs.serialize(120000)).toBe(
+        "120000",
+      );
+      expect(settingsRegistry.n8nScoringTimeoutMs.serialize(5000)).toBe("5000");
+      expect(settingsRegistry.n8nScoringTimeoutMs.serialize(null)).toBeNull();
+      expect(settingsRegistry.n8nScoringTimeoutMs.serialize(undefined)).toBeNull();
+    });
+  });
 });

@@ -155,4 +155,76 @@ describe("getEffectiveSettings", () => {
       override: null,
     });
   });
+
+  it("returns scoring provider default as 'in_process'", async () => {
+    const settings = await getEffectiveSettings();
+
+    expect(settings.scoringProvider).toMatchObject({
+      value: "in_process",
+      default: "in_process",
+      override: null,
+    });
+  });
+
+  it("returns n8nScoringWebhookUrl default as empty string", async () => {
+    const settings = await getEffectiveSettings();
+
+    expect(settings.n8nScoringWebhookUrl).toMatchObject({
+      value: "",
+      default: "",
+      override: null,
+    });
+  });
+
+  it("returns n8nScoringTimeoutMs default as 120000", async () => {
+    const settings = await getEffectiveSettings();
+
+    expect(settings.n8nScoringTimeoutMs).toMatchObject({
+      value: 120000,
+      default: 120000,
+      override: null,
+    });
+  });
+
+  it("round-trips scoringProvider through getEffectiveSettings", async () => {
+    vi.mocked(getAllSettings).mockResolvedValue({
+      scoringProvider: "n8n",
+    } as never);
+
+    const settings = await getEffectiveSettings();
+
+    expect(settings.scoringProvider).toMatchObject({
+      value: "n8n",
+      default: "in_process",
+      override: "n8n",
+    });
+  });
+
+  it("round-trips n8nScoringWebhookUrl through getEffectiveSettings", async () => {
+    vi.mocked(getAllSettings).mockResolvedValue({
+      n8nScoringWebhookUrl: "https://n8n.example.com/webhook",
+    } as never);
+
+    const settings = await getEffectiveSettings();
+
+    expect(settings.n8nScoringWebhookUrl).toMatchObject({
+      value: "https://n8n.example.com/webhook",
+      default: "",
+      override: "https://n8n.example.com/webhook",
+    });
+  });
+
+  it("round-trips n8nScoringTimeoutMs through getEffectiveSettings", async () => {
+    vi.mocked(getAllSettings).mockResolvedValue({
+      n8nScoringTimeoutMs: "60000",
+    } as never);
+
+    const settings = await getEffectiveSettings();
+
+    expect(settings.n8nScoringTimeoutMs).toMatchObject({
+      value: 60000,
+      default: 120000,
+      override: 60000,
+    });
+  });
 });

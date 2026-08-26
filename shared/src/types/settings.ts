@@ -268,6 +268,9 @@ export interface AppSettings {
   ghostwriterStopSlopEnabled: Resolved<boolean>;
   tailoringPromptTemplate: Resolved<string>;
   scoringPromptTemplate: Resolved<string>;
+  scoringProvider: Resolved<"in_process" | "n8n">;
+  n8nScoringWebhookUrl: Resolved<string>;
+  n8nScoringTimeoutMs: Resolved<number>;
   searchCities: Resolved<string>;
   locationSearchMode: Resolved<LocationInputMode>;
   locationLatitude: Resolved<number | null>;
