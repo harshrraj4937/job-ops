@@ -1,0 +1,194 @@
+{
+  "name": "Job-Ops – n8n Job Scoring",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "job-ops-score-job",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "4598ee50-951b-45ca-a8ef-2dc163cf490e",
+      "name": "Score Job Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        480
+      ],
+      "webhookId": "bff1c830-89a4-4fd8-b326-d9a03a329896",
+      "notes": "Response mode: Immediately — acks job-ops's trigger call right away so the pipeline never blocks on this workflow finishing. Create a Header Auth credential (Name: Authorization, Value: Bearer <your WEBHOOK_SECRET>) matching job-ops's shared secret, and assign it here and on the Send Scoring Callback node.",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "b9069e2b-6931-48e3-8018-a095697827a5",
+          "name": "Job-Ops Webhook Secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build the system + user prompt for the job-suitability scoring LLM call.\n// Input: the raw Webhook item, whose body carries job-ops's trigger payload\n// { jobId, job, profile, scoringInstructions } (see orchestrator/src/server/services/n8n-scoring.ts).\n// n8n's Webhook node (typeVersion 2) wraps the parsed request body under item.json.body,\n// so unwrap it defensively in case a future n8n version changes that shape.\nconst item = $input.first()?.json || {};\nconst body = item.body && typeof item.body === 'object' ? item.body : item;\n\nconst jobId = String(body.jobId || '');\nconst job = body.job && typeof body.job === 'object' ? body.job : {};\nconst profile = body.profile && typeof body.profile === 'object' ? body.profile : {};\nconst scoringInstructions = (body.scoringInstructions || '').toString().trim();\n\nconst jobJson = JSON.stringify(job);\nconst profileJson = JSON.stringify(profile);\n\n// The LLM returns CATEGORICAL LABELS ONLY, no numeric score. All point values,\n// summing, and clamping happen deterministically in the \"Parse & Score\" Code\n// node below (mirrors the \"math lives in code, not the LLM\" pattern from\n// WF-4's Build Claude Prompt / Parse Claude Response nodes).\nconst systemPrompt = [\n  'You are an assistant that evaluates how suitable a job listing is for a job-seeking candidate,',\n  'from the candidate\\'s point of view (this is the candidate deciding whether the job is worth',\n  'pursuing, not an employer screening the candidate).',\n  'You DO NOT output any numeric score. You output only the categorical judgments described below.',\n  'There is no hard pass/fail gate here \\u2014 every job gets a full set of labels, even a poor fit.',\n  'You must respond with ONLY a valid JSON object. No markdown. No explanation outside the JSON.',\n  'Start your response with { and end with }. Nothing before or after.',\n].join(' ');\n\nconst userPrompt = [\n  '## JOB LISTING (JSON)',\n  jobJson,\n  '',\n  '## CANDIDATE PROFILE (JSON)',\n  profileJson,\n  '',\n  '## CUSTOM SCORING INSTRUCTIONS FROM THE CANDIDATE',\n  scoringInstructions ? scoringInstructions : 'None provided.',\n  '',\n  '## YOUR JUDGMENTS \\u2014 output one label per category below. No numbers.',\n  '',\n  'skills_match \\u2014 compare the job\\'s required/preferred technologies, tools, and competencies',\n  'against the candidate profile\\'s skills, experience, and projects.',\n  '  \"strong\"  = the candidate clearly has most/all of what the job is asking for',\n  '  \"partial\" = real overlap but real gaps too',\n  '  \"weak\"    = little meaningful overlap',\n  '',\n  'experience_level_fit \\u2014 compare the candidate\\'s years/seniority of experience against the',\n  'job\\'s stated or implied seniority/experience requirements.',\n  '  \"meets\" = candidate\\'s level matches what the job expects',\n  '  \"over\"  = candidate is significantly more senior/experienced than the job calls for',\n  '  \"under\" = candidate has meaningfully less experience than the job requires',\n  '',\n  'location_fit \\u2014 compare the job\\'s location/remote policy against the candidate\\'s stated',\n  'location and preferences.',\n  '  \"local\"          = candidate is already local to the job location',\n  '  \"remote_ok\"      = the job is remote/hybrid enough that location is not a blocker',\n  '  \"relocating_ok\"  = candidate is out of the area but relocation looks feasible or welcomed',\n  '  \"mismatch\"       = the job is on-site somewhere the candidate is not, and not relocating',\n  '',\n  'industry_fit \\u2014 compare the job\\'s industry/domain against the candidate\\'s industry background.',\n  '  \"strong\" = clear domain alignment   \"moderate\" = adjacent/transferable   \"weak\" = little alignment',\n  '',\n  'career_growth_fit \\u2014 how well this job would advance the candidate\\'s stated or apparent career',\n  'trajectory.',\n  '  \"strong\" = a clear step forward   \"moderate\" = lateral or unclear   \"weak\" = a step backward',\n  '',\n  '## JOB BRIEF \\u2014 use only information stated in the job listing, remain neutral, strip employer',\n  'marketing fluff, never judge candidate fit here, and use \"Not stated\" for missing practical details.',\n  '  role_summary: one sentence describing what the person would actually do',\n  '  they_want: up to 6 stated requirements',\n  '  specifics: up to 18 concrete tools, responsibilities, domain, or working-pattern details',\n  '  company_offers: up to 5 concrete things the company offers',\n  '  practical_details: up to 8 key-value details such as \"Salary: Not stated\"',\n  '  missing_or_unclear: up to 5 important missing details',\n  '  repeated_signals: up to 5 themes repeated across the listing',\n  '',\n  '## OUTPUT \\u2014 respond with ONLY this JSON object. No markdown fences, no text outside the JSON.',\n  '{',\n  '  \"skills_match\": \"strong\" | \"partial\" | \"weak\",',\n  '  \"experience_level_fit\": \"meets\" | \"over\" | \"under\",',\n  '  \"location_fit\": \"local\" | \"remote_ok\" | \"relocating_ok\" | \"mismatch\",',\n  '  \"industry_fit\": \"strong\" | \"moderate\" | \"weak\",',\n  '  \"career_growth_fit\": \"strong\" | \"moderate\" | \"weak\",',\n  '  \"reasoning\": \"1-2 sentences\",',\n  '  \"jobBrief\": {',\n  '    \"role_summary\": \"...\",',\n  '    \"they_want\": [\"...\"],',\n  '    \"specifics\": [\"...\"],',\n  '    \"company_offers\": [\"...\"],',\n  '    \"practical_details\": [\"...\"],',\n  '    \"missing_or_unclear\": [\"...\"],',\n  '    \"repeated_signals\": [\"...\"]',\n  '  }',\n  '}',\n].join('\\n');\n\nreturn [\n  {\n    json: {\n      jobId,\n      systemPrompt,\n      userPrompt,\n    },\n  },\n];"
+      },
+      "id": "751b4a63-78a7-4c3c-9ec4-d7b37636f8d6",
+      "name": "Build Scoring Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "model": "mistral-large-latest",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatMistralCloud",
+      "typeVersion": 1,
+      "position": [
+        680,
+        700
+      ],
+      "id": "6a06d002-3b88-4680-b2b1-5357054c0764",
+      "name": "Mistral Cloud Chat Model",
+      "notes": "Create/assign a Mistral Cloud API credential here on import. Model name is a placeholder — pick whichever Mistral model your account has access to.",
+      "credentials": {
+        "mistralCloudApi": {
+          "id": "12edf462-4bc0-4ec4-95e7-28d6893a50fe",
+          "name": "Mistral Cloud account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.userPrompt }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "={{ $json.systemPrompt }}"
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        680,
+        480
+      ],
+      "id": "6a43d24c-186b-4039-bc34-4f46fed308a0",
+      "name": "Score Job Against Profile"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================================\n// PARSE & SCORE (scoring lives here, NOT in the LLM)\n// The LLM returns categorical labels only (see \"Build Scoring Prompt\"). This\n// node maps labels -> points, sums them, and clamps defensively. All\n// arithmetic is deterministic and auditable here, mirroring WF-4's\n// \"Parse Claude Response\" pattern: the LLM never computes the 0-100 score.\n//\n// On any parse/label failure, this node builds an ERROR payload for the next\n// node to POST back to job-ops \\u2014 it never fabricates a score.\n// ============================================================================\n\nconst ctx = $('Build Scoring Prompt').item.json;\nconst jobId = ctx.jobId;\n\nfunction buildErrorPayload(message) {\n  return [{ json: { jobId, error: String(message).slice(0, 500) } }];\n}\n\n// ----------------------------------------------------------------------------\n// Extract the raw LLM output across the possible shapes the Basic LLM Chain\n// node (or a differently-configured one) might hand us.\n// ----------------------------------------------------------------------------\nconst out = $json || {};\nlet labels = null;\nlet rawText = '';\n\nif (\n  out.skills_match !== undefined ||\n  out.experience_level_fit !== undefined ||\n  out.jobBrief !== undefined\n) {\n  // Already-parsed object (e.g. a Structured Output Parser was added upstream).\n  labels = out;\n} else if (typeof out.text === 'string') {\n  rawText = out.text;\n} else if (typeof out.output === 'string') {\n  rawText = out.output;\n} else if (Array.isArray(out.content)) {\n  for (const part of out.content) {\n    if (part && part.type === 'text' && typeof part.text === 'string') {\n      rawText = part.text;\n      break;\n    }\n  }\n} else if (out.choices && out.choices[0] && out.choices[0].message) {\n  rawText = out.choices[0].message.content || '';\n}\n\nif (!labels) {\n  if (!rawText || !rawText.trim()) {\n    return buildErrorPayload('n8n scoring: LLM returned an empty response');\n  }\n  try {\n    const start = rawText.indexOf('{');\n    const end = rawText.lastIndexOf('}');\n    if (start === -1 || end === -1 || end <= start) {\n      throw new Error('No JSON object found in LLM response');\n    }\n    labels = JSON.parse(rawText.slice(start, end + 1));\n  } catch (e) {\n    // _parseError pattern (mirrors WF-4): never fabricate a score on parse failure.\n    return buildErrorPayload(\n      'n8n scoring: failed to parse LLM output as JSON. Raw (truncated): ' +\n        rawText.slice(0, 300),\n    );\n  }\n}\n\nfunction norm(v) {\n  return String(v == null ? '' : v).toLowerCase().trim();\n}\n\n// ----------------------------------------------------------------------------\n// Deterministic point tables \\u2014 sized to sum to job-ops's existing 100-point\n// rubric (shared/src/prompt-template-definitions.ts): skills 30 / experience 25\n// / location 15 / industry 15 / growth 15.\n// ----------------------------------------------------------------------------\nconst SKILLS_MATCH_POINTS = { strong: 30, partial: 15, weak: 0 };\nconst EXPERIENCE_LEVEL_FIT_POINTS = { meets: 25, over: 20, under: 0 };\nconst LOCATION_FIT_POINTS = { local: 15, remote_ok: 15, relocating_ok: 8, mismatch: 0 };\nconst INDUSTRY_FIT_POINTS = { strong: 15, moderate: 8, weak: 0 };\nconst CAREER_GROWTH_FIT_POINTS = { strong: 15, moderate: 8, weak: 0 };\n\nconst skillsMatch = norm(labels.skills_match);\nconst experienceLevelFit = norm(labels.experience_level_fit);\nconst locationFit = norm(labels.location_fit);\nconst industryFit = norm(labels.industry_fit);\nconst careerGrowthFit = norm(labels.career_growth_fit);\n\nconst skillsPoints = SKILLS_MATCH_POINTS[skillsMatch];\nconst experiencePoints = EXPERIENCE_LEVEL_FIT_POINTS[experienceLevelFit];\nconst locationPoints = LOCATION_FIT_POINTS[locationFit];\nconst industryPoints = INDUSTRY_FIT_POINTS[industryFit];\nconst growthPoints = CAREER_GROWTH_FIT_POINTS[careerGrowthFit];\n\nconst allPoints = [skillsPoints, experiencePoints, locationPoints, industryPoints, growthPoints];\nif (allPoints.some((p) => p === undefined)) {\n  return buildErrorPayload(\n    'n8n scoring: LLM returned an unrecognized label combination: ' +\n      JSON.stringify({\n        skills_match: labels.skills_match,\n        experience_level_fit: labels.experience_level_fit,\n        location_fit: labels.location_fit,\n        industry_fit: labels.industry_fit,\n        career_growth_fit: labels.career_growth_fit,\n      }).slice(0, 300),\n  );\n}\n\nconst rawTotal = skillsPoints + experiencePoints + locationPoints + industryPoints + growthPoints;\n// The table sums to exactly 100, but clamp defensively anyway.\nconst score = Math.max(0, Math.min(100, Math.round(rawTotal)));\n\nfunction toStringArray(v) {\n  if (!Array.isArray(v)) return [];\n  return v.map((x) => String(x)).filter((x) => x.trim().length > 0);\n}\n\nconst jb = labels.jobBrief && typeof labels.jobBrief === 'object' ? labels.jobBrief : {};\nconst jobBrief = {\n  role_summary: String(jb.role_summary || ''),\n  they_want: toStringArray(jb.they_want),\n  specifics: toStringArray(jb.specifics),\n  company_offers: toStringArray(jb.company_offers),\n  practical_details: toStringArray(jb.practical_details),\n  missing_or_unclear: toStringArray(jb.missing_or_unclear),\n  repeated_signals: toStringArray(jb.repeated_signals),\n};\n\nreturn [\n  {\n    json: {\n      jobId,\n      score,\n      reason: String(labels.reasoning || ''),\n      jobBrief,\n    },\n  },\n];"
+      },
+      "id": "8b308239-bd4e-40c2-9526-bf877b9d3339",
+      "name": "Parse & Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR-JOB-OPS-HOST/api/webhook/scoring-callback",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.error ? { jobId: $json.jobId, error: $json.error } : { jobId: $json.jobId, score: $json.score, reason: $json.reason, jobBrief: $json.jobBrief } }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "6ebf6912-3116-43bb-b407-02712ed16f50",
+      "name": "Send Scoring Callback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        480
+      ],
+      "notes": "Replace the URL with your job-ops instance's /api/webhook/scoring-callback before activating. Uses the same Job-Ops Webhook Secret Header Auth credential as the trigger node (Authorization: Bearer <WEBHOOK_SECRET>). Also copy this workflow's Score Job Webhook production URL into job-ops's n8nScoringWebhookUrl setting.",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "b9069e2b-6931-48e3-8018-a095697827a5",
+          "name": "Job-Ops Webhook Secret"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Score Job Webhook": {
+      "main": [
+        [
+          {
+            "node": "Build Scoring Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Scoring Prompt": {
+      "main": [
+        [
+          {
+            "node": "Score Job Against Profile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mistral Cloud Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Score Job Against Profile",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score Job Against Profile": {
+      "main": [
+        [
+          {
+            "node": "Parse & Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse & Score": {
+      "main": [
+        [
+          {
+            "node": "Send Scoring Callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1a2f5c3d-6e7b-4a89-9c10-8e2b4f6a9d21",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "id": "jobOpsScoringWorkflow",
+  "tags": []
+}
