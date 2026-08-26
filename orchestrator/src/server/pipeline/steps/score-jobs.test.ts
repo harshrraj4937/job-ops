@@ -372,3 +372,105 @@ describe("scoreJobsStep auto-skip behavior", () => {
     expect(vi.mocked(jobsRepo.updateJob)).not.toHaveBeenCalled();
   });
 });
+
+describe("scoreJobsStep per-job failure isolation", () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+
+    const jobsRepo = await import("@server/repositories/jobs");
+    const settingsRepo = await import("@server/repositories/settings");
+    const visaSponsors = await import("@server/services/visa-sponsors/index");
+
+    vi.mocked(jobsRepo.updateJob).mockResolvedValue(null);
+    vi.mocked(settingsRepo.getSetting).mockResolvedValue(null);
+    vi.mocked(visaSponsors.searchSponsors).mockResolvedValue([]);
+    vi.mocked(visaSponsors.calculateSponsorMatchSummary).mockReturnValue({
+      sponsorMatchScore: 0,
+      sponsorMatchNames: null,
+    });
+  });
+
+  it("skips only the failing job and still scores the rest of the batch", async () => {
+    const jobsRepo = await import("@server/repositories/jobs");
+    const scorer = await import("@server/services/scorer");
+    const { logger } = await import("@infra/logger");
+
+    const jobs = [
+      createJob({
+        id: "job-1",
+        title: "First Role",
+        employer: "Acme",
+        suitabilityScore: null,
+      }),
+      createJob({
+        id: "job-2",
+        title: "Second Role",
+        employer: "Beta",
+        suitabilityScore: null,
+      }),
+      createJob({
+        id: "job-3",
+        title: "Third Role",
+        employer: "Gamma",
+        suitabilityScore: null,
+      }),
+    ];
+    vi.mocked(jobsRepo.getUnscoredDiscoveredJobs).mockResolvedValue(jobs);
+
+    vi.mocked(scorer.scoreJobSuitability).mockImplementation(async (job) => {
+      if (job.id === "job-2") {
+        throw new Error("scoring provider exploded");
+      }
+      return {
+        score: 70,
+        reason: `Scored ${job.id}`,
+        jobBrief: null,
+      };
+    });
+
+    const result = await scoreJobsStep({ profile: {} });
+
+    expect(result.scoredJobs.map((job) => job.id).sort()).toEqual([
+      "job-1",
+      "job-3",
+    ]);
+    expect(result.scoredJobs.some((job) => job.id === "job-2")).toBe(false);
+
+    expect(jobsRepo.updateJob).toHaveBeenCalledTimes(2);
+    expect(jobsRepo.updateJob).not.toHaveBeenCalledWith(
+      "job-2",
+      expect.anything(),
+    );
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      "Scoring failed for job — skipping, will retry next pipeline run",
+      expect.objectContaining({
+        jobId: "job-2",
+        title: "Second Role",
+        error: "scoring provider exploded",
+      }),
+    );
+  });
+
+  it("does not throw out of scoreJobsStep when a single job fails", async () => {
+    const jobsRepo = await import("@server/repositories/jobs");
+    const scorer = await import("@server/services/scorer");
+
+    vi.mocked(jobsRepo.getUnscoredDiscoveredJobs).mockResolvedValue([
+      createJob({
+        id: "job-1",
+        title: "Only Role",
+        employer: "Acme",
+        suitabilityScore: null,
+      }),
+    ]);
+    vi.mocked(scorer.scoreJobSuitability).mockRejectedValue(
+      new Error("boom"),
+    );
+
+    await expect(scoreJobsStep({ profile: {} })).resolves.toEqual({
+      unprocessedJobs: expect.any(Array),
+      scoredJobs: [],
+    });
+  });
+});

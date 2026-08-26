@@ -74,78 +74,97 @@ export async function scoreJobsStep(args: {
         return;
       }
 
-      const scoringResultPromise = scoringInstructions
-        ? scoreJobSuitability(job, args.profile, { scoringInstructions })
-        : scoreJobSuitability(job, args.profile);
-      const {
-        score,
-        reason,
-        jobBrief,
-        jobUpdates = {},
-      } = await scoringResultPromise;
-      if (args.shouldCancel?.()) return;
-
-      let sponsorMatchScore = 0;
-      let sponsorMatchNames: string | undefined;
-
-      if (job.employer) {
-        const sponsorResults = await visaSponsors.searchSponsors(job.employer, {
-          limit: 10,
-          minScore: 50,
-          countryKey: args.visaSponsorCountryKey ?? undefined,
-        });
-
-        const summary =
-          visaSponsors.calculateSponsorMatchSummary(sponsorResults);
-        sponsorMatchScore = summary.sponsorMatchScore;
-        sponsorMatchNames = summary.sponsorMatchNames ?? undefined;
-      }
-
-      // Check if job should be auto-skipped based on score threshold
-      const shouldAutoSkip =
-        job.status !== "applied" &&
-        score !== null &&
-        autoSkipThreshold !== null &&
-        !Number.isNaN(autoSkipThreshold) &&
-        score < autoSkipThreshold;
-
-      await jobsRepo.updateJob(job.id, {
-        ...jobUpdates,
-        suitabilityScore: score,
-        suitabilityReason: reason,
-        jobBrief,
-        sponsorMatchScore,
-        sponsorMatchNames,
-        ...(shouldAutoSkip ? { status: "skipped" } : {}),
-      });
-
-      if (shouldAutoSkip) {
-        logger.info("Auto-skipped job due to low score", {
-          jobId: job.id,
-          title: job.title,
+      try {
+        const scoringResultPromise = scoringInstructions
+          ? scoreJobSuitability(job, args.profile, { scoringInstructions })
+          : scoreJobSuitability(job, args.profile);
+        const {
           score,
-          threshold: autoSkipThreshold,
-        });
-      }
+          reason,
+          jobBrief,
+          jobUpdates = {},
+        } = await scoringResultPromise;
+        if (args.shouldCancel?.()) return;
 
-      if (score !== null && score > 90) exceptional += 1;
-      completed += 1;
-      progressHelpers.scoringJob(
-        completed,
-        unprocessedJobs.length,
-        {
-          id: job.id,
-          title: job.title,
-          employer: job.employer,
-        },
-        exceptional,
-      );
-      scoredJobs.push({
-        ...job,
-        ...jobUpdates,
-        suitabilityScore: score,
-        suitabilityReason: reason,
-      });
+        let sponsorMatchScore = 0;
+        let sponsorMatchNames: string | undefined;
+
+        if (job.employer) {
+          const sponsorResults = await visaSponsors.searchSponsors(
+            job.employer,
+            {
+              limit: 10,
+              minScore: 50,
+              countryKey: args.visaSponsorCountryKey ?? undefined,
+            },
+          );
+
+          const summary =
+            visaSponsors.calculateSponsorMatchSummary(sponsorResults);
+          sponsorMatchScore = summary.sponsorMatchScore;
+          sponsorMatchNames = summary.sponsorMatchNames ?? undefined;
+        }
+
+        // Check if job should be auto-skipped based on score threshold
+        const shouldAutoSkip =
+          job.status !== "applied" &&
+          score !== null &&
+          autoSkipThreshold !== null &&
+          !Number.isNaN(autoSkipThreshold) &&
+          score < autoSkipThreshold;
+
+        await jobsRepo.updateJob(job.id, {
+          ...jobUpdates,
+          suitabilityScore: score,
+          suitabilityReason: reason,
+          jobBrief,
+          sponsorMatchScore,
+          sponsorMatchNames,
+          ...(shouldAutoSkip ? { status: "skipped" } : {}),
+        });
+
+        if (shouldAutoSkip) {
+          logger.info("Auto-skipped job due to low score", {
+            jobId: job.id,
+            title: job.title,
+            score,
+            threshold: autoSkipThreshold,
+          });
+        }
+
+        if (score !== null && score > 90) exceptional += 1;
+        completed += 1;
+        progressHelpers.scoringJob(
+          completed,
+          unprocessedJobs.length,
+          {
+            id: job.id,
+            title: job.title,
+            employer: job.employer,
+          },
+          exceptional,
+        );
+        scoredJobs.push({
+          ...job,
+          ...jobUpdates,
+          suitabilityScore: score,
+          suitabilityReason: reason,
+        });
+      } catch (error) {
+        logger.warn(
+          "Scoring failed for job — skipping, will retry next pipeline run",
+          {
+            jobId: job.id,
+            title: job.title,
+            error: error instanceof Error ? error.message : String(error),
+          },
+        );
+        // Deliberately no jobsRepo.updateJob call: the job keeps
+        // status="discovered" and suitabilityScore=null, so
+        // jobsRepo.getUnscoredDiscoveredJobs() naturally re-selects it on
+        // the next pipeline run. `completed`/`exceptional` counters are
+        // intentionally NOT incremented for a failed job.
+      }
     },
   });
 
