@@ -136,6 +136,28 @@ describe.sequential("Webhook API routes", () => {
       expect(body.ok).toBe(false);
     });
 
+    it("returns 400 on a payload with neither score nor error", async () => {
+      const { resolveN8nScoringCallback, rejectN8nScoringCallback } =
+        await import("@server/services/n8n-scoring");
+
+      const res = await fetch(`${baseUrl}/api/webhook/scoring-callback`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer secret",
+        },
+        body: JSON.stringify({ jobId: "job-1" }),
+      });
+      const body = await res.json();
+
+      expect(res.status).toBe(400);
+      expect(body.ok).toBe(false);
+      // Must not silently resolve with a fabricated score: 0, nor reject —
+      // the payload is rejected as malformed before either code path runs.
+      expect(vi.mocked(resolveN8nScoringCallback)).not.toHaveBeenCalled();
+      expect(vi.mocked(rejectN8nScoringCallback)).not.toHaveBeenCalled();
+    });
+
     it("resolves a valid success payload and reports matched: true when a pending request exists", async () => {
       const { resolveN8nScoringCallback } = await import(
         "@server/services/n8n-scoring"

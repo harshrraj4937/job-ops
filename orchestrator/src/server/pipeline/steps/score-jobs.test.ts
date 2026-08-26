@@ -19,9 +19,25 @@ vi.mock("@server/repositories/settings", () => ({
   getSetting: vi.fn(),
 }));
 
-vi.mock("@server/services/scorer", () => ({
-  scoreJobSuitability: vi.fn(),
-}));
+// Mirrors the real `LlmNotConfiguredError` in "@server/services/scorer"
+// (name + Error subclass) without pulling in that module's real
+// dependency chain (LLM/n8n clients). Both score-jobs.ts and this test
+// file import the class through this same mocked module, so `instanceof`
+// checks in score-jobs.ts's catch block work correctly against instances
+// constructed here. Defined inside the factory (not as a top-level const)
+// because vi.mock factories are hoisted above the rest of the file.
+vi.mock("@server/services/scorer", () => {
+  class MockLlmNotConfiguredError extends Error {
+    constructor(message?: string) {
+      super(message ?? "LLM API key not configured");
+      this.name = "LlmNotConfiguredError";
+    }
+  }
+  return {
+    LlmNotConfiguredError: MockLlmNotConfiguredError,
+    scoreJobSuitability: vi.fn(),
+  };
+});
 
 vi.mock("@server/services/visa-sponsors/index", () => ({
   searchSponsors: vi.fn(),
@@ -472,5 +488,59 @@ describe("scoreJobsStep per-job failure isolation", () => {
       unprocessedJobs: expect.any(Array),
       scoredJobs: [],
     });
+  });
+
+  it("propagates LlmNotConfiguredError out of scoreJobsStep instead of skipping the job", async () => {
+    const jobsRepo = await import("@server/repositories/jobs");
+    const scorer = await import("@server/services/scorer");
+
+    vi.mocked(jobsRepo.getUnscoredDiscoveredJobs).mockResolvedValue([
+      createJob({
+        id: "job-1",
+        title: "Only Role",
+        employer: "Acme",
+        suitabilityScore: null,
+      }),
+    ]);
+    vi.mocked(scorer.scoreJobSuitability).mockRejectedValue(
+      new scorer.LlmNotConfiguredError(
+        "n8n scoring is enabled but n8nScoringWebhookUrl is not configured. Set it in Settings → Integrations.",
+      ),
+    );
+
+    await expect(scoreJobsStep({ profile: {} })).rejects.toBeInstanceOf(
+      scorer.LlmNotConfiguredError,
+    );
+    expect(jobsRepo.updateJob).not.toHaveBeenCalled();
+  });
+
+  it("still isolates a non-LlmNotConfiguredError failure to just that job when other jobs are in the batch", async () => {
+    const jobsRepo = await import("@server/repositories/jobs");
+    const scorer = await import("@server/services/scorer");
+
+    vi.mocked(jobsRepo.getUnscoredDiscoveredJobs).mockResolvedValue([
+      createJob({
+        id: "job-1",
+        title: "First Role",
+        employer: "Acme",
+        suitabilityScore: null,
+      }),
+      createJob({
+        id: "job-2",
+        title: "Second Role",
+        employer: "Beta",
+        suitabilityScore: null,
+      }),
+    ]);
+    vi.mocked(scorer.scoreJobSuitability).mockImplementation(async (job) => {
+      if (job.id === "job-1") {
+        throw new Error("transient rate limit");
+      }
+      return { score: 70, reason: `Scored ${job.id}`, jobBrief: null };
+    });
+
+    const result = await scoreJobsStep({ profile: {} });
+
+    expect(result.scoredJobs.map((job) => job.id)).toEqual(["job-2"]);
   });
 });

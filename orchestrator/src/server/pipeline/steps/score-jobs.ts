@@ -1,7 +1,10 @@
 import { logger } from "@infra/logger";
 import * as jobsRepo from "@server/repositories/jobs";
 import * as settingsRepo from "@server/repositories/settings";
-import { scoreJobSuitability } from "@server/services/scorer";
+import {
+  LlmNotConfiguredError,
+  scoreJobSuitability,
+} from "@server/services/scorer";
 import * as visaSponsors from "@server/services/visa-sponsors/index";
 import { asyncPool } from "@server/utils/async-pool";
 import type { Job } from "@shared/types";
@@ -151,6 +154,17 @@ export async function scoreJobsStep(args: {
           suitabilityReason: reason,
         });
       } catch (error) {
+        if (error instanceof LlmNotConfiguredError) {
+          // Genuine total-configuration failure (missing LLM API key, or
+          // n8n selected with no webhook URL configured) — not a per-job
+          // transient issue. Re-throw so it propagates out of the
+          // asyncPool batch and reaches orchestrator.ts's pause/resume
+          // loop, which pauses the pipeline with a clear
+          // "configuration required" message instead of silently
+          // skipping every job forever.
+          throw error;
+        }
+
         logger.warn(
           "Scoring failed for job — skipping, will retry next pipeline run",
           {

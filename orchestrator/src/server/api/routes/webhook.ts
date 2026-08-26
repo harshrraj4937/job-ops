@@ -64,13 +64,17 @@ webhookRouter.post("/trigger", async (req: Request, res: Response) => {
   }
 });
 
-const scoringCallbackSchema = z.object({
-  jobId: z.string().min(1),
-  score: z.number().min(0).max(100).optional(),
-  reason: z.string().optional(),
-  jobBrief: z.record(z.unknown()).optional(), // shape validated downstream by scorer.ts's existing tail logic
-  error: z.string().optional(),
-});
+const scoringCallbackSchema = z
+  .object({
+    jobId: z.string().min(1),
+    score: z.number().min(0).max(100).optional(),
+    reason: z.string().optional(),
+    jobBrief: z.record(z.unknown()).optional(), // shape validated downstream by scorer.ts's existing tail logic
+    error: z.string().optional(),
+  })
+  .refine((v) => v.error !== undefined || v.score !== undefined, {
+    message: "payload must include either 'score' or 'error'",
+  });
 
 /**
  * POST /api/webhook/scoring-callback - n8n posts scoring results back here
