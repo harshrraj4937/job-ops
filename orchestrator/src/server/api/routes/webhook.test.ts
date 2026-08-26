@@ -1,6 +1,11 @@
 import type { Server } from "node:http";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startServer, stopServer } from "./test-utils";
+
+vi.mock("@server/services/n8n-scoring", () => ({
+  resolveN8nScoringCallback: vi.fn(),
+  rejectN8nScoringCallback: vi.fn(),
+}));
 
 describe.sequential("Webhook API routes", () => {
   let server: Server;
@@ -100,5 +105,166 @@ describe.sequential("Webhook API routes", () => {
     } finally {
       await stopServer(hostedServer);
     }
+  });
+
+  describe("POST /api/webhook/scoring-callback", () => {
+    it("rejects invalid webhook credentials", async () => {
+      const res = await fetch(`${baseUrl}/api/webhook/scoring-callback`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jobId: "job-1", score: 80, reason: "Good fit" }),
+      });
+      const body = await res.json();
+
+      expect(res.status).toBe(401);
+      expect(body.ok).toBe(false);
+      expect(body.error.code).toBe("UNAUTHORIZED");
+    });
+
+    it("returns 400 on a malformed payload missing jobId", async () => {
+      const res = await fetch(`${baseUrl}/api/webhook/scoring-callback`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer secret",
+        },
+        body: JSON.stringify({ score: 80, reason: "Good fit" }),
+      });
+      const body = await res.json();
+
+      expect(res.status).toBe(400);
+      expect(body.ok).toBe(false);
+    });
+
+    it("resolves a valid success payload and reports matched: true when a pending request exists", async () => {
+      const { resolveN8nScoringCallback } = await import(
+        "@server/services/n8n-scoring"
+      );
+      vi.mocked(resolveN8nScoringCallback).mockReturnValue(true);
+
+      const res = await fetch(`${baseUrl}/api/webhook/scoring-callback`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer secret",
+        },
+        body: JSON.stringify({
+          jobId: "job-1",
+          score: 80,
+          reason: "Good fit",
+          jobBrief: { summary: "A great role" },
+        }),
+      });
+      const body = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(body.ok).toBe(true);
+      expect(body.data).toEqual({ received: true, matched: true });
+      expect(vi.mocked(resolveN8nScoringCallback)).toHaveBeenCalledWith(
+        "job-1",
+        {
+          score: 80,
+          reason: "Good fit",
+          jobBrief: { summary: "A great role" },
+        },
+      );
+    });
+
+    it("reports matched: false (still 200) for an unknown jobId", async () => {
+      const { resolveN8nScoringCallback } = await import(
+        "@server/services/n8n-scoring"
+      );
+      vi.mocked(resolveN8nScoringCallback).mockReturnValue(false);
+
+      const res = await fetch(`${baseUrl}/api/webhook/scoring-callback`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer secret",
+        },
+        body: JSON.stringify({ jobId: "unknown-job", score: 10, reason: "n/a" }),
+      });
+      const body = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(body.ok).toBe(true);
+      expect(body.data).toEqual({ received: true, matched: false });
+    });
+
+    it("routes a valid error payload to rejectN8nScoringCallback", async () => {
+      const { rejectN8nScoringCallback } = await import(
+        "@server/services/n8n-scoring"
+      );
+      vi.mocked(rejectN8nScoringCallback).mockReturnValue(true);
+
+      const res = await fetch(`${baseUrl}/api/webhook/scoring-callback`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer secret",
+        },
+        body: JSON.stringify({
+          jobId: "job-2",
+          error: "n8n workflow failed",
+        }),
+      });
+      const body = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(body.ok).toBe(true);
+      expect(body.data).toEqual({ received: true, matched: true });
+      expect(vi.mocked(rejectN8nScoringCallback)).toHaveBeenCalledWith(
+        "job-2",
+        "n8n workflow failed",
+      );
+    });
+
+    it("is reachable without a session/JWT when WEBHOOK_SECRET is set (allowlisted)", async () => {
+      const noBypassServer = await startServer({
+        env: { WEBHOOK_SECRET: "secret", JOBOPS_TEST_AUTH_BYPASS: "0" },
+      });
+      try {
+        const { resolveN8nScoringCallback } = await import(
+          "@server/services/n8n-scoring"
+        );
+        vi.mocked(resolveN8nScoringCallback).mockReturnValue(false);
+
+        const res = await fetch(
+          `${noBypassServer.baseUrl}/api/webhook/scoring-callback`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: "Bearer secret",
+            },
+            body: JSON.stringify({ jobId: "job-3", score: 5, reason: "x" }),
+          },
+        );
+
+        expect(res.status).toBe(200);
+      } finally {
+        await stopServer(noBypassServer);
+      }
+    });
+
+    it("is NOT publicly reachable when WEBHOOK_SECRET is unset (falls through to requiring session auth)", async () => {
+      const noSecretServer = await startServer({
+        env: { JOBOPS_TEST_AUTH_BYPASS: "0" },
+      });
+      try {
+        const res = await fetch(
+          `${noSecretServer.baseUrl}/api/webhook/scoring-callback`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ jobId: "job-4", score: 5, reason: "x" }),
+          },
+        );
+
+        expect(res.status).toBe(401);
+      } finally {
+        await stopServer(noSecretServer);
+      }
+    });
   });
 });

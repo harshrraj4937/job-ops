@@ -206,6 +206,11 @@ export function createAuthGuard() {
       normalizedPath === "/api/webhook/trigger"
     )
       return Boolean(process.env.WEBHOOK_SECRET?.trim());
+    if (
+      normalizedMethod === "POST" &&
+      normalizedPath === "/api/webhook/scoring-callback"
+    )
+      return Boolean(process.env.WEBHOOK_SECRET?.trim());
 
     // Auth endpoints must be accessible without existing auth.
     if (
