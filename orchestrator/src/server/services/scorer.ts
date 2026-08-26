@@ -281,9 +281,9 @@ async function scoreViaInProcess(
  * once that module lands — it will implement the real webhook call/timeout handling.
  */
 async function triggerN8nScoring(
-  job: Job,
-  sanitizedProfile: Record<string, unknown>,
-  opts: {
+  _job: Job,
+  _sanitizedProfile: Record<string, unknown>,
+  _opts: {
     scoringInstructions: string;
     webhookUrl: string;
     timeoutMs: number;
@@ -309,11 +309,15 @@ export async function scoreJobSuitability(
   let rawResult: RawScoringResult;
 
   if (settings.scoringProvider?.value === "n8n") {
-    rawResult = await triggerN8nScoring(job, sanitizeProfileForPrompt(profile), {
-      scoringInstructions,
-      webhookUrl: settings.n8nScoringWebhookUrl?.value ?? "",
-      timeoutMs: settings.n8nScoringTimeoutMs?.value ?? 120000,
-    });
+    rawResult = await triggerN8nScoring(
+      job,
+      sanitizeProfileForPrompt(profile),
+      {
+        scoringInstructions,
+        webhookUrl: settings.n8nScoringWebhookUrl?.value ?? "",
+        timeoutMs: settings.n8nScoringTimeoutMs?.value ?? 120000,
+      },
+    );
   } else {
     const model = await resolveLlmModel("scoring");
     const result = await scoreViaInProcess(
@@ -355,7 +359,10 @@ export async function scoreJobSuitability(
 
   const clampedScore = Math.min(100, Math.max(0, Math.round(score)));
   const clampedReason = reason || "No explanation provided";
-  const patchResult = validateAndApplyJobPatches(job, rawResult.jobPatches ?? []);
+  const patchResult = validateAndApplyJobPatches(
+    job,
+    rawResult.jobPatches ?? [],
+  );
 
   if (patchResult.accepted.length > 0 || patchResult.rejected.length > 0) {
     logger.info("Reviewed AI job fact patches", {

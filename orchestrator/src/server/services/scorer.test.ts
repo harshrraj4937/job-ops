@@ -1122,7 +1122,11 @@ describe("salary penalty", () => {
       getEffectiveSettingsMock.mockResolvedValue({
         penalizeMissingSalary: { value: false, default: false, override: null },
         missingSalaryPenalty: { value: 10, default: 10, override: null },
-        scoringProvider: { value: "n8n", default: "in_process", override: "n8n" },
+        scoringProvider: {
+          value: "n8n",
+          default: "in_process",
+          override: "n8n",
+        },
         n8nScoringWebhookUrl: {
           value: "https://n8n.example.com/webhook/score",
           default: "",
@@ -1261,8 +1265,6 @@ describe("sanitizeProfileForPrompt", () => {
       ],
     });
 
-    expect(result.skills).toEqual([
-      { name: "Frontend", keywords: ["React"] },
-    ]);
+    expect(result.skills).toEqual([{ name: "Frontend", keywords: ["React"] }]);
   });
 });
